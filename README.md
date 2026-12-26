@@ -4,6 +4,7 @@
   <h1>Arcove 弧岛</h1>
   <p>把一句玩法创意做成能试玩、能修改的 Web 或 Godot 4 游戏工程。</p>
   <p><code>macOS</code> · <code>Electron</code> · <code>React</code> · <code>TypeScript</code> · <code>Vite</code></p>
+  <p><strong><a href="https://github.com/yuezehan49-dot/arcove/releases/download/v0.1.0/Arcove-0.1.0-arm64.dmg">下载 Mac 安装包 v0.1.0 · Apple Silicon</a></strong> · <a href="https://github.com/yuezehan49-dot/arcove/releases/tag/v0.1.0">发行说明与 SHA-256</a></p>
   <p><a href="#从源码运行">从源码运行</a> · <a href="#选择制作内核">选择制作内核</a> · <a href="#制作第一款游戏">制作第一款游戏</a> · <a href="#构建与测试">构建与测试</a> · <a href="#来源与许可">来源与许可</a></p>
 </div>
 
@@ -11,9 +12,17 @@
 
 **macOS 开发预览版**。项目文件保存在本机。你可以查看模型写了什么、哪些素材需要重试、试玩时卡在哪一步，再提出一条具体修改。模型和媒体请求会发送到你配置的服务，可能产生费用。
 
+## 安装 Mac 版
+
+1. 使用有仓库访问权限的 GitHub 账号下载 `Arcove-0.1.0-arm64.dmg`。此版本适用于 Apple 芯片 Mac，不支持 Intel Mac。
+2. 打开 DMG，将 **Arcove** 拖入 **Applications（应用程序）**，推出磁盘映像，再从「应用程序」打开弧岛。
+3. 在右上角 **设置** 中[选择制作内核](#选择制作内核)，并配置图像服务。安装包不含账号或 API Key。
+
+此预览版使用本地临时签名（ad hoc），未经 Developer ID 签名或 Apple 公证。macOS 可能阻止首次打开。请核对下载来源和发布页的 SHA-256，参阅 [Apple 的安全打开说明](https://support.apple.com/zh-cn/102445)。
+
 ## 从源码运行
 
-准备 macOS、Git、Node.js 22 和 npm 10 或更高版本。当前提供源码，尚无已签名和公证的安装包。
+从源码开发需要 macOS、Git、Node.js 22 和 npm 10 或更高版本。
 
 ```bash
 git clone https://github.com/yuezehan49-dot/arcove.git

@@ -4,6 +4,7 @@
   <h1>Arcove 弧岛</h1>
   <p>Turn a game idea into a playable Web or Godot 4 project you can inspect and edit.</p>
   <p><code>macOS</code> · <code>Electron</code> · <code>React</code> · <code>TypeScript</code> · <code>Vite</code></p>
+  <p><strong><a href="https://github.com/yuezehan49-dot/arcove/releases/download/v0.1.0/Arcove-0.1.0-arm64.dmg">Download v0.1.0 for Mac · Apple Silicon</a></strong> · <a href="https://github.com/yuezehan49-dot/arcove/releases/tag/v0.1.0">Release notes and SHA-256</a></p>
   <p><a href="#run-from-source">Run from source</a> · <a href="#choose-a-runtime">Choose a runtime</a> · <a href="#make-your-first-game">Make your first game</a> · <a href="#build-and-test">Build and test</a> · <a href="#credits-and-license">Credits and license</a></p>
 </div>
 
@@ -11,9 +12,17 @@
 
 **Developer preview for macOS.** Project files stay on your machine. Inspect code changes, retry failed assets, and review playtest results before asking for a specific change. Arcove sends model and media requests to your configured services, which may charge for usage. The app interface is in Simplified Chinese.
 
+## Install on Mac
+
+1. Sign in to a GitHub account with repository access and download `Arcove-0.1.0-arm64.dmg`. This build supports Apple Silicon Macs only.
+2. Open the DMG, drag **Arcove** to **Applications**, eject the disk image, and open Arcove from Applications.
+3. Open **设置** (Settings) in the upper right to [choose a runtime](#choose-a-runtime) and set up image generation. The installer contains no account credentials or API keys.
+
+This preview uses an ad hoc signature. It has no Developer ID signature or Apple notarization, so macOS may block the first launch. Verify the download source and SHA-256 on the release page and see [Apple’s guidance on opening apps safely](https://support.apple.com/en-us/102445).
+
 ## Run from source
 
-Install Git, Node.js 22, and npm 10 or newer on macOS. This preview ships as source. A signed and notarized installer is not available yet.
+To develop from source, install Git, Node.js 22, and npm 10 or newer on macOS.
 
 ```bash
 git clone https://github.com/yuezehan49-dot/arcove.git
