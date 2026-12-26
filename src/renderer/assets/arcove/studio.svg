@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#696ce2"/><stop offset=".64" stop-color="#a8caff"/><stop offset="1" stop-color="#e4f8ff"/>
+    </linearGradient>
+    <linearGradient id="deck" x2=".1" y2="1">
+      <stop stop-color="#eeefff"/><stop offset="1" stop-color="#c0ccf8"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#929df0"/><stop offset="1" stop-color="#5248b8"/>
+    </linearGradient>
+    <linearGradient id="orb" x2=".2" y2="1">
+      <stop stop-color="#fff"/><stop offset=".6" stop-color="#8efce1"/><stop offset="1" stop-color="#4ab5cb"/>
+    </linearGradient>
+    <linearGradient id="window" x2=".65" y2="1">
+      <stop stop-color="#495490"/><stop offset="1" stop-color="#242956"/>
+    </linearGradient>
+    <pattern id="dots" width="50" height="50" patternUnits="userSpaceOnUse">
+      <circle cx="5" cy="5" r="2.6" fill="#5965bb" opacity=".23"/>
+    </pattern>
+    <path id="floor" d="M70 433Q70 198 420 198H1180Q1530 198 1530 433V612Q1530 937 1142 937H458Q70 937 70 612Z"/>
+    <path id="star" d="M0-15Q1-2 11 0Q1 1 0 15Q-1 1-11 0Q-1-1 0-15Z" fill="#fff"/>
+    <path id="cloud" d="M0 0Q0-36 42-34Q49-98 118-86Q162-82 173-44Q213-48 224-26Q267-36 278 0Z" fill="#fff"/>
+    <g id="tree">
+      <ellipse cx="0" cy="8" rx="61" ry="19" fill="#363685" opacity=".17"/>
+      <path d="M-45-56H45L34 0Q0 26-34 0Z" fill="url(#rim)"/>
+      <ellipse cy="-54" rx="45" ry="12" fill="#3b407f"/>
+      <path d="M0-56Q-113-110-65-141Q-28-154 0-56" fill="#31c3ad"/>
+      <path d="M0-53Q-66-215 0-209Q65-195 0-53" fill="#77eec3"/>
+      <path d="M0-56Q48-192 79-139Q90-96 0-56" fill="#1fb6a4"/>
+      <path d="M0-56v-117M0-56l-54-65M0-56l58-68" stroke="#288982" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g id="station">
+      <ellipse cy="8" rx="148" ry="35" fill="#363685" opacity=".16"/>
+      <rect x="-128" y="-54" width="256" height="58" rx="28" fill="url(#rim)"/>
+      <rect x="-132" y="-82" width="264" height="58" rx="29" fill="#fff"/>
+      <path d="M-76-12h55" stroke="#8efce1" stroke-width="7" stroke-linecap="round"/>
+      <rect x="-60" y="-69" width="120" height="28" rx="12" fill="#8995dd"/>
+      <rect x="-52" y="-66" width="104" height="16" rx="8" fill="#cdd8ff"/>
+      <circle cx="91" cy="-54" r="13" fill="#665bdf"/>
+    </g>
+    <g id="monitor">
+      <rect x="-24" y="-82" width="48" height="28" rx="9" fill="#616ac6"/>
+      <rect x="-110" y="-204" width="220" height="132" rx="24" fill="url(#rim)"/>
+      <rect x="-110" y="-214" width="220" height="132" rx="24" fill="white"/>
+      <rect x="-100" y="-204" width="200" height="112" rx="17" fill="url(#window)"/>
+    </g>
+    <g id="planet">
+      <circle r="80" fill="url(#orb)"/>
+      <ellipse rx="129" ry="31" transform="rotate(-21)" stroke="white" stroke-width="7" fill="none"/>
+    </g>
+    <g id="hills">
+      <path d="M-181 76-48-100 6-21 57-86 197 76Z" fill="#746dd7"/>
+      <path d="M-48-100 29 11-69-42-91-43Z" fill="#eeefff"/>
+      <path d="M-181 76-47 23 73-5 197 76Z" fill="#5ce6c8"/>
+    </g>
+    <g id="rainbow" fill="none" stroke-width="23">
+      <path d="M-116 35a116 116 0 0 1 232 0" stroke="#ffaca7"/>
+      <path d="M-90 35a90 90 0 0 1 180 0" stroke="#ffeabc"/>
+      <path d="M-64 35a64 64 0 0 1 128 0" stroke="#8efce1"/>
+    </g>
+    <g id="moon">
+      <path d="M25-94A95 95 0 1 0 93 48A97 97 0 0 1 25-94" fill="#fff1b9"/>
+      <use href="#star" x="53" y="-40"/>
+    </g>
+    <path id="crystal" d="m0-96 71 76L0 92-71-20Z" fill="url(#orb)" stroke="#fff" stroke-width="5"/>
+    <g id="beacon">
+      <path d="M-50 52H50L29-68h-58Z" fill="#f8fbff"/>
+      <path d="M-31-40H31M-39 17H39" stroke="#7067dc" stroke-width="22"/>
+      <path d="M-48-65 0-102 48-65Z" fill="#5248b8"/>
+    </g>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sky)"/>
+  <path d="M0 340Q500-91 1600 60M0 143Q490 311 1450 0" fill="none" stroke="#fff" stroke-width="2" opacity=".46"/>
+  <g opacity=".95">
+    <use href="#star" x="90" y="87"/><use href="#star" x="411" y="38"/>
+    <use href="#star" x="760" y="61"/><use href="#star" x="976" y="113"/><use href="#star" x="1056" y="24"/>
+    <use href="#star" x="1291" y="285"/><use href="#star" x="68" y="697"/>
+  </g>
+  <use href="#vista" transform="translate(310 115) scale(.88)"/>
+  <g opacity=".76">
+    <use href="#cloud" transform="translate(-120 215) scale(1.4)"/>
+    <use href="#cloud" x="353" y="183"/><use href="#cloud" x="990" y="216"/>
+    <use href="#cloud" transform="translate(1320 498) scale(1.45)"/>
+    <use href="#cloud" transform="translate(-100 590) scale(.9)"/>
+  </g>
+  <use href="#floor" transform="translate(0 58)" fill="#464694"/>
+  <use href="#floor" transform="translate(0 44)" fill="url(#rim)"/>
+  <use href="#floor" transform="translate(0 9)" fill="#8efce1"/>
+  <use href="#floor" fill="url(#deck)" stroke="white" stroke-width="9"/>
+  <use href="#floor" fill="url(#dots)"/>
+  <g stroke="#fff" fill="none" stroke-width="5" opacity=".75">
+    <ellipse cx="753" cy="540" rx="478" ry="217" stroke-dasharray="4 18" stroke-linecap="round"/>
+    <ellipse cx="753" cy="540" rx="340" ry="156"/>
+    <path d="M184 352H1140Q1447 352 1411 584M155 635Q176 834 561 833H995" stroke-dasharray="19 16"/>
+    <path d="M749 310V859M279 540H1260" opacity=".55"/>
+  </g>
+  <g transform="translate(749 528)">
+    <ellipse cy="25" rx="219" ry="105" fill="#8a98dc" opacity=".35"/>
+    <ellipse cy="14" rx="210" ry="104" fill="#8795dd"/>
+    <ellipse rx="210" ry="104" fill="#fff"/>
+    <ellipse rx="198" ry="96" fill="#c2cefe"/>
+    <ellipse rx="172" ry="81" stroke="#fff" stroke-width="4" fill="none"/>
+    <ellipse rx="147" ry="70" fill="url(#rim)"/>
+    <path d="M-57 22-11-31Q0-46 14-31L56 22" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="16"/>
+    <path d="M-62-1C-122 40-5 40 58-6" fill="none" stroke="#8efce1" stroke-width="10" stroke-linecap="round"/>
+    <ellipse cx="79" cy="-17" rx="14" ry="11" fill="#8efce1"/>
+  </g>
+  <use href="#tree" transform="translate(120 376) scale(.72)"/>
+  <use href="#tree" transform="translate(394 293) scale(.6)"/>
+  <use href="#tree" transform="translate(1411 412) scale(.86)"/>
+  <use href="#tree" transform="translate(1440 707) scale(1.1)"/>
+  <use href="#tree" transform="translate(1353 710) scale(.6)"/>
+  <use href="#tree" transform="translate(128 735) scale(.83)"/>
+  <g transform="translate(231 323) scale(.74)">
+    <use href="#station"/><use href="#monitor"/>
+    <rect x="-68" y="-181" width="118" height="12" rx="6" fill="#8efce1"/>
+    <path d="M-64-151h91m-91 24H3" stroke="#9daafe" stroke-width="9" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(498 285) scale(.77)">
+    <use href="#station"/>
+    <rect x="-104" y="-223" width="208" height="158" rx="14" fill="#7d83cf"/>
+    <rect x="-104" y="-229" width="208" height="154" rx="14" fill="#fff"/>
+    <path d="M-78-173h114l-57 55h87" fill="none" stroke="#7266df" stroke-width="7"/>
+    <rect x="-82" y="-206" width="67" height="46" rx="6" fill="#63e6c6"/>
+    <rect x="6" y="-193" width="70" height="42" rx="6" fill="#ffba74"/>
+    <circle cx="-23" cy="-118" r="18" fill="#ff89a4"/>
+  </g>
+  <g transform="translate(826 287) scale(.89)">
+    <use href="#station"/>
+    <ellipse cy="-70" rx="97" ry="25" fill="#737be2"/>
+    <ellipse cy="-78" rx="87" ry="24" fill="url(#orb)"/>
+    <path d="m0-225 67 35v71L0-84l-67-35v-71Z" fill="#776dee" stroke="#fff" stroke-width="5"/>
+    <path d="m0-225 67 35L0-156l-67-34Z" fill="#b8ffea"/>
+    <path d="m0-156 67-34v71L0-84Z" fill="#4ccacc"/>
+    <ellipse cy="-165" rx="117" ry="27" transform="rotate(-12 0 -165)" fill="none" stroke="#fff" stroke-width="4"/>
+  </g>
+  <g transform="translate(1119 289) scale(.7)">
+    <use href="#station"/><use href="#monitor"/>
+    <path d="m-100-101 71-83 63 63 28-32 35 51Z" fill="#5be5c0"/>
+    <circle cx="46" cy="-174" r="20" fill="#ffcf83"/>
+  </g>
+  <g transform="translate(245 589)">
+    <use href="#station"/><use href="#monitor"/>
+    <path d="m-42-171-30 23 30 23m79-46 30 23-30 23m-30-52-21 59" stroke="#8efce1" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(1260 584)">
+    <use href="#station"/>
+    <ellipse cy="-71" rx="106" ry="37" fill="#616bca"/>
+    <use href="#planet" transform="translate(0 -173) scale(.93)"/>
+  </g>
+  <g transform="translate(459 767)">
+    <use href="#station"/>
+    <path d="M-96-140v77h173v-77" fill="#7d88db"/>
+    <path d="M-94-140-46-195H86L70-140Z" fill="#a7bdff"/>
+    <path d="M-96-140h166l42 47H-56Z" fill="#ffbe78"/>
+    <rect x="-35" y="-124" width="83" height="15" rx="7" fill="white"/>
+    <use href="#star" x="47" y="-222"/>
+  </g>
+  <g transform="translate(1112 872)">
+    <use href="#station"/><use href="#monitor"/>
+    <rect x="-94" y="-243" width="188" height="43" rx="17" fill="#796bed"/>
+    <path d="M-43-222h86" stroke="#8efce1" stroke-width="9" stroke-linecap="round"/>
+    <path d="M-45-174v48m-24-24h48" stroke="#8efce1" stroke-width="15" stroke-linecap="round"/>
+    <circle cx="50" cy="-163" r="14" fill="#ff958e"/><circle cx="25" cy="-135" r="12" fill="#ffca76"/>
+  </g>
+  <g fill="#fff" opacity=".82">
+    <use href="#cloud" transform="translate(-184 891) scale(1.65)"/>
+    <use href="#cloud" transform="translate(1307 843) scale(1.48)"/>
+  </g>
+</svg>

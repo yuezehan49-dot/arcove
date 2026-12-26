@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 306" fill="none">
+  <defs>
+    <linearGradient id="rock" x2="0" y2="1">
+      <stop stop-color="#7266f2"/><stop offset="1" stop-color="#34347d"/>
+    </linearGradient>
+    <linearGradient id="land" x2="1" y2=".6">
+      <stop stop-color="#baffda"/><stop offset="1" stop-color="#43cee0"/>
+    </linearGradient>
+    <linearGradient id="dome" x1="0" x2=".8" y2="1">
+      <stop stop-color="#fff"/><stop offset=".45" stop-color="#b7c9ff"/><stop offset="1" stop-color="#7468ef"/>
+    </linearGradient>
+    <path id="spark" d="M0 -13Q2 -1 11 0Q1 2 0 13Q-2 1 -11 0Q-1 -1 0 -13Z"/>
+    <g id="tree">
+      <path d="M0 4v36" stroke="#443f9b" stroke-width="5"/>
+      <path d="M-23 1C-21-58 7-75 21-6Q29 28 0 26Q-27 23-23 1" fill="#27b795"/>
+      <path d="M0-51Q-18-42-23 1Q-23 20-7 22Z" fill="#71f1be"/>
+      <path d="M0 30v-46m0 24 9-12M0 19l-12-14" stroke="#294c87" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <ellipse cx="278" cy="172" rx="173" ry="116" fill="#9aa2fc" opacity=".15"/>
+  <g stroke="#9399f0" stroke-width="1.7">
+    <ellipse cx="274" cy="157" rx="251" ry="83" transform="rotate(-18 274 157)"/>
+    <ellipse cx="274" cy="157" rx="239" ry="121" transform="rotate(18 274 157)" stroke-dasharray="3 9"/>
+  </g>
+  <circle cx="112" cy="89" r="13" fill="#ffb588"/>
+  <circle cx="112" cy="89" r="19" stroke="#ffb588" stroke-width="1.5"/>
+  <circle cx="448" cy="197" r="9" fill="#6058ee"/>
+  <circle cx="161" cy="250" r="7" fill="#1dbda9"/>
+  <path d="M36 178h119a21 21 0 0 0-31-18 30 30 0 0 0-58-2 23 23 0 0 0-30 20M353 101h119a18 18 0 0 0-26-17 30 30 0 0 0-55 1 28 26 0 0 0-38 16" fill="#fff"/>
+  <use href="#spark" x="196" y="64" fill="#7471f4"/>
+  <use href="#spark" x="411" y="46" fill="#39c29d"/>
+  <use href="#spark" x="64" y="219" fill="#7370e7"/>
+  <use href="#spark" x="395" y="222" fill="#ffad76"/>
+  <ellipse cx="266" cy="272" rx="78" ry="10" fill="#6e73e4" opacity=".15"/>
+  <path d="M142 170q15 63 60 58l15 18 36 6 11 14 42-16 40-30q45-3 55-56Z" fill="url(#rock)"/>
+  <path d="m158 178 42 9 16 58-17-23q-28 1-41-44m132 22 52-16-32 57-46 25Z" fill="#363787" opacity=".56"/>
+  <ellipse cx="272" cy="174" rx="131" ry="44" fill="#258daa"/>
+  <ellipse cx="272" cy="166" rx="131" ry="44" fill="url(#land)"/>
+  <path d="M170 172q58 3 65 36m60-48q89-5 90 5m-153 0q-47 1-38 25" stroke="#dbfff8" stroke-width="8"/>
+  <use href="#tree" transform="translate(168 137) scale(.72)"/>
+  <use href="#tree" transform="translate(202 119) scale(1.12)"/>
+  <use href="#tree" transform="translate(356 117) scale(1.1)"/>
+  <use href="#tree" transform="translate(381 155) scale(.56)"/>
+  <ellipse cx="279" cy="169" rx="75" ry="20" fill="#129d9a" opacity=".45"/>
+  <path d="M215 127h118v38a59 17 0 0 1-118 0" fill="#f9fbff"/>
+  <path d="M297 128h36v37q-8 11-36 14" fill="#b0b4f9"/>
+  <path d="M217 151q44 27 115 1" stroke="#4e48d5" stroke-width="10"/>
+  <path d="M232 178v-26a14 14 0 0 1 28 0v33" fill="#393784"/>
+  <ellipse cx="274" cy="128" rx="61" ry="21" fill="#4539b1"/>
+  <path d="M218 126a56 56 0 0 1 112 0q-45 29-112 0" fill="url(#dome)"/>
+  <path d="M263 74q37 6 33 65" stroke="#4e47c4" stroke-width="16"/>
+  <path d="M230 119q3-25 25-34" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <g transform="translate(290 90) rotate(-34)">
+    <rect width="72" height="25" rx="10" y="-12" fill="url(#dome)"/>
+    <path d="M53-17h32v34H53Z" fill="#5c54df"/>
+    <ellipse cx="85" cy="0" rx="7" ry="17" fill="#373681"/>
+    <ellipse cx="86" cy="0" rx="5" ry="12" fill="#64fbd3"/>
+  </g>
+  <path d="M233 183q-3 13-20 22l13 4q20-6 26-25" fill="#fff"/>
+  <path d="M309 187v24q1 13 8 13t9-14v-27m-21 57v7" stroke="#73f6e0" stroke-width="7" stroke-linecap="round"/>
+  <path d="M92 247Q239 283 456 139" stroke="#8586f6" stroke-width="3"/>
+  <g transform="translate(402 171) rotate(-29)">
+    <rect x="-22" y="-13" width="44" height="26" rx="10" fill="white" stroke="#6962e7" stroke-width="3"/>
+    <path d="M-10-5V5m-5-5h10" stroke="#5148bb" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="10" cy="0" r="4" fill="#32cca3"/>
+  </g>
+</svg>
