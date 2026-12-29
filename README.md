@@ -5,7 +5,7 @@
   <p>把一句玩法创意做成能试玩、能修改的 Web 或 Godot 4 游戏工程。</p>
   <p><code>macOS</code> · <code>Electron</code> · <code>React</code> · <code>TypeScript</code> · <code>Vite</code></p>
   <p><strong><a href="https://github.com/yuezehan49-dot/arcove/releases/download/v0.1.0/Arcove-0.1.0-arm64.dmg">下载 Mac 安装包 v0.1.0 · Apple Silicon</a></strong> · <a href="https://github.com/yuezehan49-dot/arcove/releases/tag/v0.1.0">发行说明与 SHA-256</a></p>
-  <p><a href="#从源码运行">从源码运行</a> · <a href="#选择制作内核">选择制作内核</a> · <a href="#制作第一款游戏">制作第一款游戏</a> · <a href="#构建与测试">构建与测试</a> · <a href="#来源与许可">来源与许可</a></p>
+  <p><a href="#从源码运行">从源码运行</a> · <a href="#选择制作内核">选择制作内核</a> · <a href="#制作第一款游戏">制作第一款游戏</a> · <a href="#构建与测试">构建与测试</a> · <a href="#许可">许可</a></p>
 </div>
 
 ![弧岛工作台，左边是项目目标与制作助手，右边是八阶段进度和正在制作的 Signal Garden](src/renderer/assets/review/after-workbench.png)
@@ -79,8 +79,6 @@ npx tsx scripts/api-agent-smoke.ts
 
 第一条检查 Codex 能否收到 `OK`，第二条核对临时工作区内 `smoke.txt` 的内容是否为 `API_AGENT_OK`。
 
-## 来源与许可
-
-Arcove 基于 [Innate-Labs/Noobi.ai](https://github.com/Innate-Labs/Noobi.ai) 开发，增加了模型供应商接入、自研 API 内核、弧岛界面与矢量角色。为兼容已有数据，部分内部标识、配置键和目录保留了原项目名称。
+## 许可
 
 [上游许可说明](https://github.com/Innate-Labs/Noobi.ai#license) 表明原项目尚未发布开源许可证。本仓库不为上游代码或资产另行授予使用或分发权利。第三方依赖沿用各自许可。

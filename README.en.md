@@ -5,7 +5,7 @@
   <p>Turn a game idea into a playable Web or Godot 4 project you can inspect and edit.</p>
   <p><code>macOS</code> · <code>Electron</code> · <code>React</code> · <code>TypeScript</code> · <code>Vite</code></p>
   <p><strong><a href="https://github.com/yuezehan49-dot/arcove/releases/download/v0.1.0/Arcove-0.1.0-arm64.dmg">Download v0.1.0 for Mac · Apple Silicon</a></strong> · <a href="https://github.com/yuezehan49-dot/arcove/releases/tag/v0.1.0">Release notes and SHA-256</a></p>
-  <p><a href="#run-from-source">Run from source</a> · <a href="#choose-a-runtime">Choose a runtime</a> · <a href="#make-your-first-game">Make your first game</a> · <a href="#build-and-test">Build and test</a> · <a href="#credits-and-license">Credits and license</a></p>
+  <p><a href="#run-from-source">Run from source</a> · <a href="#choose-a-runtime">Choose a runtime</a> · <a href="#make-your-first-game">Make your first game</a> · <a href="#build-and-test">Build and test</a> · <a href="#license">License</a></p>
 </div>
 
 ![Arcove building Signal Garden, with the project brief and assistant on the left and eight production stages above the studio](src/renderer/assets/review/after-workbench.png)
@@ -79,8 +79,6 @@ npx tsx scripts/api-agent-smoke.ts
 
 The first command expects Codex to return `OK`. The second checks that the temporary workspace contains `smoke.txt` with the text `API_AGENT_OK`.
 
-## Credits and license
-
-Arcove builds on [Innate-Labs/Noobi.ai](https://github.com/Innate-Labs/Noobi.ai). It adds provider configuration, a direct API runtime, the Arcove interface, and vector companions. Some internal identifiers, configuration keys, and directories retain the upstream name for compatibility.
+## License
 
 The [upstream license notice](https://github.com/Innate-Labs/Noobi.ai#license) states that an open-source license has yet to be published. This repository grants no additional rights to use or distribute upstream code or assets. Third-party dependencies retain their own licenses.
