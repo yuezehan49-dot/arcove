@@ -5,7 +5,7 @@
   <p>把一句玩法创意做成能试玩、能修改的 Web 或 Godot 4 游戏工程。</p>
   <p><code>macOS</code> · <code>Electron</code> · <code>React</code> · <code>TypeScript</code> · <code>Vite</code></p>
   <p><strong><a href="https://github.com/yuezehan49-dot/arcove/releases/download/v0.1.0/Arcove-0.1.0-arm64.dmg">下载 Mac 安装包 v0.1.0 · Apple Silicon</a></strong> · <a href="https://github.com/yuezehan49-dot/arcove/releases/tag/v0.1.0">发行说明与 SHA-256</a></p>
-  <p><a href="#从源码运行">从源码运行</a> · <a href="#选择制作内核">选择制作内核</a> · <a href="#制作第一款游戏">制作第一款游戏</a> · <a href="#构建与测试">构建与测试</a> · <a href="#许可">许可</a></p>
+  <p><a href="#安装-mac-版">安装 Mac 版</a> · <a href="#从源码运行">从源码运行</a> · <a href="#选择制作内核">选择制作内核</a> · <a href="#制作第一款游戏">制作第一款游戏</a> · <a href="#构建与测试">构建与测试</a> · <a href="#许可">许可</a></p>
 </div>
 
 ![弧岛工作台，左边是项目目标与制作助手，右边是八阶段进度和正在制作的 Signal Garden](src/renderer/assets/review/after-workbench.png)
@@ -14,7 +14,7 @@
 
 ## 安装 Mac 版
 
-1. 使用有仓库访问权限的 GitHub 账号下载 `Arcove-0.1.0-arm64.dmg`。此版本适用于 Apple 芯片 Mac，不支持 Intel Mac。
+1. [直接下载安装包](https://github.com/yuezehan49-dot/arcove/releases/download/v0.1.0/Arcove-0.1.0-arm64.dmg)（约 245 MiB），无需登录 GitHub。此版本仅适用于 Apple 芯片 Mac。也可以在[发行页](https://github.com/yuezehan49-dot/arcove/releases/tag/v0.1.0)展开 **Assets**，选择 `Arcove-0.1.0-arm64.dmg`。
 2. 打开 DMG，将 **Arcove** 拖入 **Applications（应用程序）**，推出磁盘映像，再从「应用程序」打开弧岛。
 3. 在右上角 **设置** 中[选择制作内核](#选择制作内核)，并配置图像服务。安装包不含账号或 API Key。
 

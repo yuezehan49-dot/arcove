@@ -5,7 +5,7 @@
   <p>Turn a game idea into a playable Web or Godot 4 project you can inspect and edit.</p>
   <p><code>macOS</code> · <code>Electron</code> · <code>React</code> · <code>TypeScript</code> · <code>Vite</code></p>
   <p><strong><a href="https://github.com/yuezehan49-dot/arcove/releases/download/v0.1.0/Arcove-0.1.0-arm64.dmg">Download v0.1.0 for Mac · Apple Silicon</a></strong> · <a href="https://github.com/yuezehan49-dot/arcove/releases/tag/v0.1.0">Release notes and SHA-256</a></p>
-  <p><a href="#run-from-source">Run from source</a> · <a href="#choose-a-runtime">Choose a runtime</a> · <a href="#make-your-first-game">Make your first game</a> · <a href="#build-and-test">Build and test</a> · <a href="#license">License</a></p>
+  <p><a href="#install-on-mac">Install on Mac</a> · <a href="#run-from-source">Run from source</a> · <a href="#choose-a-runtime">Choose a runtime</a> · <a href="#make-your-first-game">Make your first game</a> · <a href="#build-and-test">Build and test</a> · <a href="#license">License</a></p>
 </div>
 
 ![Arcove building Signal Garden, with the project brief and assistant on the left and eight production stages above the studio](src/renderer/assets/review/after-workbench.png)
@@ -14,7 +14,7 @@
 
 ## Install on Mac
 
-1. Sign in to a GitHub account with repository access and download `Arcove-0.1.0-arm64.dmg`. This build supports Apple Silicon Macs only.
+1. [Download the installer](https://github.com/yuezehan49-dot/arcove/releases/download/v0.1.0/Arcove-0.1.0-arm64.dmg) (about 245 MiB). No GitHub sign-in is required. This build supports Apple Silicon Macs only. You can also open **Assets** on the [release page](https://github.com/yuezehan49-dot/arcove/releases/tag/v0.1.0) and select `Arcove-0.1.0-arm64.dmg`.
 2. Open the DMG, drag **Arcove** to **Applications**, eject the disk image, and open Arcove from Applications.
 3. Open **设置** (Settings) in the upper right to [choose a runtime](#choose-a-runtime) and set up image generation. The installer contains no account credentials or API keys.
 
