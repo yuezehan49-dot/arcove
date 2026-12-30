@@ -3,12 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import {
   access,
+  lstat,
   mkdir,
   readFile,
   readdir,
   realpath,
   rename,
   stat,
+  symlink,
   unlink,
   writeFile,
 } from 'node:fs/promises';
@@ -47,6 +49,7 @@ interface GodotCandidate {
 
 export interface GodotProcessOptions {
   cwd?: string;
+  homeDirectory?: string;
   timeoutMs: number;
 }
 
@@ -91,6 +94,8 @@ export interface GodotHeadlessResult extends GodotProcessResult {
 
 export interface GodotEnvironmentServiceOptions {
   storageFile: string;
+  /** Read-only resources installed with the desktop application. */
+  bundledDirectory?: string;
   platform?: NodeJS.Platform;
   environment?: NodeJS.ProcessEnv;
   homeDirectory?: string;
@@ -106,6 +111,7 @@ export interface GodotEnvironmentServiceOptions {
  */
 export class GodotEnvironmentService {
   readonly #storageFile: string;
+  readonly #bundledDirectory?: string;
   readonly #platform: NodeJS.Platform;
   readonly #environment: NodeJS.ProcessEnv;
   readonly #homeDirectory: string;
@@ -121,6 +127,7 @@ export class GodotEnvironmentService {
       throw new Error('Godot environment storage path must be absolute');
     }
     this.#storageFile = resolve(options.storageFile);
+    this.#bundledDirectory = options.bundledDirectory;
     this.#platform = options.platform ?? process.platform;
     this.#environment = { ...(options.environment ?? process.env) };
     this.#homeDirectory = resolve(options.homeDirectory ?? this.#environment.HOME ?? homedir());
@@ -185,6 +192,7 @@ export class GodotEnvironmentService {
       throw new Error('所选目录不是有效的 Godot 项目（缺少 project.godot）');
     });
 
+    const homeDirectory = status.tool.source === 'bundled' ? await this.#prepareBundledHome(status) : undefined;
     let args: string[];
     let timeoutMs: number;
     let expectedArtifacts: string[] = [];
@@ -221,7 +229,10 @@ export class GodotEnvironmentService {
       await removeExistingArtifacts(expectedArtifacts);
     }
 
-    const result = await this.#processRunner(binaryPath, args, { cwd: projectPath, timeoutMs });
+    const result = await this.#processRunner(binaryPath, args, {
+      cwd: projectPath, timeoutMs,
+      ...(homeDirectory ? { homeDirectory } : {}),
+    });
     const outputHasFatalError = FATAL_GODOT_OUTPUT.test(`${result.stdout}\n${result.stderr}`);
     const artifacts = task.kind === 'export'
       ? await existingFiles(expectedArtifacts)
@@ -233,6 +244,35 @@ export class GodotEnvironmentService {
       task: task.kind,
       artifacts,
     };
+  }
+
+  // Godot resolves macOS templates relative to HOME. Keep its writable editor
+  // data private to Arcove and point only the version folder at the signed app.
+  async #prepareBundledHome(status: GodotEnvironmentInspection): Promise<string> {
+    const { expectedVersion, versionPath } = status.exportTemplates;
+    if (!expectedVersion || !versionPath || !status.canExportProjects) {
+      throw new Error('内置 Godot 的 Web 导出模板不完整，请在设置 → 环境管理中选择完整的 Godot 4 安装。');
+    }
+    const home = join(dirname(this.#storageFile), 'godot-home');
+    const parent = join(home, 'Library/Application Support/Godot/export_templates');
+    await mkdir(parent, { recursive: true, mode: 0o700 });
+    const link = join(parent, expectedVersion);
+    const target = await realpath(versionPath);
+    if (await realpath(link).catch(() => null) !== target) {
+      const current = await lstat(link).catch((error) => {
+        if (asNodeError(error).code !== 'ENOENT') throw error;
+        return null;
+      });
+      if (current && !current.isSymbolicLink()) throw new Error('内置 Godot 的模板路径被占用，无法自动配置。');
+      const temporary = link + '.' + randomUUID();
+      await symlink(target, temporary, 'dir');
+      try {
+        await rename(temporary, link);
+      } finally {
+        await unlink(temporary).catch(() => undefined);
+      }
+    }
+    return realpath(home);
   }
 
   async #readConfiguration(): Promise<void> {
@@ -284,6 +324,7 @@ export class GodotEnvironmentService {
       this.#platform,
       this.#environment,
       this.#homeDirectory,
+      this.#bundledDirectory,
     );
     const inspected = await this.#inspectCandidates(candidates, false);
     if (inspected) return inspected;
@@ -301,7 +342,12 @@ export class GodotEnvironmentService {
     for (const candidate of deduplicateCandidates(candidates)) {
       const executable = await runnableRealPath(candidate.path);
       if (!executable) continue;
-      const result = await this.#processRunner(executable, ['--version'], { timeoutMs: 5_000 });
+      let result = await this.#processRunner(executable, ['--version'], { timeoutMs: 5_000 });
+      // Cold launch from a compressed Mac installer can outlast the usual
+      // probe. Retry the embedded editor once before falling back to PATH.
+      if (candidate.source === 'bundled' && (result.timedOut || result.exitCode !== 0)) {
+        result = await this.#processRunner(executable, ['--version'], { timeoutMs: 15_000 });
+      }
       const version = readGodotVersion(`${result.stdout}\n${result.stderr}`);
       const major = version ? Number.parseInt(version, 10) : null;
       const state: EnvironmentToolStatus['state'] = result.exitCode !== 0 || result.timedOut
@@ -310,7 +356,7 @@ export class GodotEnvironmentService {
           ? 'ready'
           : 'incompatible';
       const message = state === 'ready'
-        ? `Godot ${version} 已就绪。`
+        ? `${candidate.source === 'bundled' ? '内置 ' : ''}Godot ${version} 已就绪。`
         : state === 'incompatible'
           ? version
             ? `检测到 Godot ${version}；Arcove 弧岛当前需要 Godot 4.x。`
@@ -362,7 +408,8 @@ export class GodotEnvironmentService {
       };
     }
 
-    const roots = this.#templateRoots ?? defaultTemplateRoots(
+    const bundled = tool.source === 'bundled' && this.#bundledDirectory;
+    const roots = bundled ? [join(bundled, 'export_templates')] : this.#templateRoots ?? defaultTemplateRoots(
       this.#platform,
       this.#environment,
       this.#homeDirectory,
@@ -400,16 +447,19 @@ export class GodotEnvironmentService {
 
     const files = await fileNames(versionPath);
     const targets = {
-      web: files.some((file) => /^web(?:_[a-z0-9-]+)*_(?:debug|release)\.zip$/iu.test(file)),
+      // The integrated Web preset is single-threaded, non-extension, release.
+      web: files.includes('web_nothreads_release.zip'),
       macos: files.some((file) => /^macos(?:\.[a-z0-9_-]+)?\.zip$/iu.test(file)),
       windows: files.some((file) => /^windows_.*(?:debug|release).*\.exe$/iu.test(file)),
       linux: files.some((file) => /^linux_.*(?:debug|release)/iu.test(file)),
     };
     const issues: string[] = [];
     if (!targets.web) issues.push('缺少 Web 导出模板。');
-    if (!targets.macos) issues.push('缺少 macOS 导出模板。');
-    if (!targets.windows) issues.push('缺少 Windows 导出模板。');
-    if (!targets.linux) issues.push('缺少 Linux 导出模板。');
+    if (!bundled) {
+      if (!targets.macos) issues.push('缺少 macOS 导出模板。');
+      if (!targets.windows) issues.push('缺少 Windows 导出模板。');
+      if (!targets.linux) issues.push('缺少 Linux 导出模板。');
+    }
     const anyTarget = Object.values(targets).some(Boolean);
     return {
       state: anyTarget ? 'ready' : 'missing',
@@ -436,7 +486,10 @@ export async function runGodotProcess(
     let settled = false;
     const child = spawn(binaryPath, [...args], {
       ...(options.cwd ? { cwd: options.cwd } : {}),
-      env: godotProcessEnvironment(process.env),
+      env: {
+        ...godotProcessEnvironment(process.env),
+        ...(options.homeDirectory ? { HOME: options.homeDirectory } : {}),
+      },
       shell: false,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -512,6 +565,7 @@ async function automaticCandidates(
   platform: NodeJS.Platform,
   environment: NodeJS.ProcessEnv,
   homeDirectory: string,
+  bundledDirectory?: string,
 ): Promise<GodotCandidate[]> {
   const candidates: GodotCandidate[] = [];
   if (environment.NOOBI_GODOT_BIN) {
@@ -520,6 +574,9 @@ async function automaticCandidates(
     } catch {
       // A malformed optional override must not prevent ordinary discovery.
     }
+  }
+  if (platform === 'darwin' && bundledDirectory) {
+    candidates.push({ path: join(bundledDirectory, 'Godot.app/Contents/MacOS/Godot'), source: 'bundled' });
   }
   candidates.push(...await applicationCandidates(platform, homeDirectory));
   const executableNames = platform === 'win32'
@@ -654,7 +711,7 @@ function validateOutputPath(projectPath: string, outputPath: string): string {
 function exportArtifacts(outputPath: string): string[] {
   if (extname(outputPath).toLowerCase() !== '.html') return [outputPath];
   const base = outputPath.slice(0, -'.html'.length);
-  return [outputPath, `${base}.wasm`, `${base}.pck`];
+  return [outputPath, `${base}.wasm`, `${base}.pck`, `${base}.js`];
 }
 
 async function removeExistingArtifacts(paths: string[]): Promise<void> {

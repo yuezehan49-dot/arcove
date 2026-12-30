@@ -17,6 +17,79 @@ afterEach(async () => {
 });
 
 describe('GodotEnvironmentService', () => {
+  it('uses the embedded Mac editor and private templates until the user selects a different editor', async () => {
+    const root = await temporaryRoot('arcove-godot-bundle-');
+    const bundledDirectory = join(root, 'Arcove.app/Contents/Resources/godot-runtime');
+    const binary = await fakeExecutable(bundledDirectory, 'Godot.app/Contents/MacOS/Godot');
+    const other = await fakeExecutable(root, 'other/godot');
+    const versionPath = join(bundledDirectory, 'export_templates/4.6.stable');
+    await mkdir(versionPath, { recursive: true });
+    await writeFile(join(versionPath, 'web_nothreads_release.zip'), 'data');
+    const runner = versionRunner('4.6.stable.official.demo');
+    const service = new GodotEnvironmentService({
+      storageFile: join(root, 'settings/godot.json'), bundledDirectory,
+      platform: 'darwin', environment: { PATH: join(root, 'other') }, homeDirectory: root,
+      templateRoots: [], processRunner: runner,
+    });
+    expect(await service.init()).toMatchObject({
+      tool: { source: 'bundled', binaryPath: await realpath(binary) }, canExportProjects: true,
+      exportTemplates: { issues: [] },
+    });
+    const projectPath = join(root, 'game');
+    await mkdir(projectPath);
+    await writeFile(join(projectPath, 'project.godot'), '[application]\n');
+    await service.execute({ kind: 'import', projectPath });
+    const home = await realpath(join(root, 'settings/godot-home'));
+    expect(runner).toHaveBeenLastCalledWith(await realpath(binary), expect.arrayContaining(['--headless']),
+      expect.objectContaining({ homeDirectory: home }));
+    expect(await realpath(join(home, 'Library/Application Support/Godot/export_templates/4.6.stable')))
+      .toBe(await realpath(versionPath));
+    expect(await service.saveBinaryPath(other)).toMatchObject({
+      tool: { source: 'configured' }, canExportProjects: false,
+    });
+    expect((await service.saveBinaryPath(null)).tool.source).toBe('bundled');
+  });
+
+  it.each([
+    { timedOut: true, exitCode: null },
+    { timedOut: false, exitCode: 1 },
+  ])('retries a failed bundled probe before choosing a system installation (%o)', async failure => {
+    const root = await temporaryRoot('arcove-godot-cold-launch-');
+    const bundledDirectory = join(root, 'resources');
+    const binary = await realpath(await fakeExecutable(bundledDirectory, 'Godot.app/Contents/MacOS/Godot'));
+    await fakeExecutable(root, 'bin/godot');
+    const runner = versionRunner('4.6.stable.official.demo');
+    vi.mocked(runner).mockResolvedValueOnce(result(failure));
+    const service = new GodotEnvironmentService({
+      storageFile: join(root, 'app/godot.json'), bundledDirectory, platform: 'darwin',
+      environment: { PATH: join(root, 'bin') }, homeDirectory: root, processRunner: runner,
+    });
+    expect((await service.init()).tool).toMatchObject({ source: 'bundled', state: 'ready', binaryPath: binary });
+    expect(runner).toHaveBeenCalledTimes(2);
+    expect(runner).toHaveBeenNthCalledWith(2, binary, ['--version'], { timeoutMs: 15_000 });
+  });
+
+  it('does not use a machine-wide Web template to mask an incomplete bundle', async () => {
+    const root = await temporaryRoot('arcove-godot-incomplete-');
+    const bundledDirectory = join(root, 'resources');
+    await fakeExecutable(bundledDirectory, 'Godot.app/Contents/MacOS/Godot');
+    const versionPath = join(bundledDirectory, 'export_templates/4.6.stable');
+    await mkdir(versionPath, { recursive: true });
+    await writeFile(join(versionPath, 'web_nothreads_debug.zip'), 'debug');
+    await writeFile(join(versionPath, 'web_release.zip'), 'threaded');
+    const shared = join(root, 'global/4.6.stable');
+    await mkdir(shared, { recursive: true });
+    await writeFile(join(shared, 'web_nothreads_release.zip'), 'global');
+    const service = new GodotEnvironmentService({
+      storageFile: join(root, 'app/godot.json'), bundledDirectory, platform: 'darwin',
+      environment: { PATH: '' }, homeDirectory: root, templateRoots: [join(root, 'global')],
+      processRunner: versionRunner('4.6.stable.official.demo'),
+    });
+    expect(await service.init()).toMatchObject({
+      tool: { source: 'bundled' }, canCreateProjects: true, canExportProjects: false,
+    });
+  });
+
   it('requires the exact export-template version instead of accepting a nearby install', async () => {
     const root = await temporaryRoot('noobi-godot-mismatch-');
     const binary = await fakeExecutable(root, 'bin/godot');
@@ -192,6 +265,7 @@ describe('GodotEnvironmentService', () => {
           writeFile(output, '<html></html>'),
           writeFile(`${base}.wasm`, 'wasm'),
           writeFile(`${base}.pck`, 'pck'),
+          writeFile(`${base}.js`, 'javascript'),
         ]);
       }
       return result();
@@ -231,7 +305,7 @@ describe('GodotEnvironmentService', () => {
     expect(exported).toMatchObject({
       ok: true,
       task: 'export',
-      artifacts: [outputPath, outputPath.replace(/\.html$/u, '.wasm'), outputPath.replace(/\.html$/u, '.pck')],
+      artifacts: [outputPath, ...['.wasm', '.pck', '.js'].map(ext => outputPath.replace(/\.html$/u, ext))],
     });
     await expect(service.execute({
       kind: 'export',

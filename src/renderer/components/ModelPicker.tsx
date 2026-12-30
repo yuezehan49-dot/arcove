@@ -115,9 +115,8 @@ export function ModelPicker({
   };
 
   return (
-    <div className="home-model-picker">
-      <button ref={trigger} className="home-model-trigger" type="button" disabled={disabled || saving}
-        style={compact ? { maxWidth: '100%', minHeight: 32, padding: '0 8px', gap: 4, borderRadius: 'var(--radius-control)' } : undefined}
+    <div className={`home-model-picker${compact ? ' is-compact' : ''}`}>
+      <button ref={trigger} className={`home-model-trigger${compact ? ' is-compact' : ''}`} type="button" disabled={disabled || saving}
         aria-label="切换模型与推理强度" aria-haspopup="dialog" aria-expanded={open}
         title={previewCatalog ? '查看模型目录' : active?.model ?? '查看模型'} onClick={toggle}
         onKeyDown={(event) => {
@@ -130,10 +129,8 @@ export function ModelPicker({
       </button>
 
       {open ? createPortal(
-        <div ref={menu} className="home-model-menu" role="dialog" aria-label="模型与推理设置" onKeyDown={handleKeys}
-          style={{ position: 'fixed', bottom: 'auto', width: 'min(476px, 100vw - 24px)', maxHeight: 'calc(100vh - 24px)',
-            padding: 14, gap: 10, zIndex: 100, background: 'var(--panel)', overscrollBehavior: 'contain' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6 }}>
+        <div ref={menu} className="home-model-menu arcove-model-dialog" role="dialog" aria-label="模型与推理设置" onKeyDown={handleKeys}>
+          <div className="arcove-model-switcher">
             <button className={`home-model-row ${section === 'model' ? 'is-open' : ''}`} type="button"
               aria-pressed={section === 'model'} onClick={() => setSection('model')}>
               <span>模型</span><small title={value}>{previewCatalog ? '目录' : value}</small>
@@ -142,11 +139,11 @@ export function ModelPicker({
               aria-pressed={section === 'effort'} disabled={!efforts.length || saving} onClick={() => setSection('effort')}>
               <span>推理强度</span><small>{currentEffort ? effortDisplayLabel(currentEffort) : '—'}</small>
             </button>
-            <button className="icon-button" type="button" disabled={atDefault || saving} aria-label="重置为默认设置" style={{ borderRadius: 'var(--radius-control)' }}
+            <button className="icon-button compact arcove-model-reset" type="button" disabled={atDefault || saving} aria-label="重置为默认设置"
               title="恢复默认模型与推理强度" onClick={() => {
                 onReset();
                 close();
-              }}><RotateCcw size={15} /></button>
+              }}><RotateCcw size={14} /></button>
           </div>
           {section === 'model' ? (
             <ModelCatalogPanel home state={state} value={value} maxLength={maxLength} disabled={saving}

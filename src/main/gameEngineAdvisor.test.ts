@@ -51,7 +51,7 @@ describe('GameEngineAdvisor', () => {
 
     await expect(advisor.decide({
       cwd: '/tmp/noobi-games',
-      idea: '制作一个摄像头手势施法的3D游戏。',
+      idea: '制作一个平面消除游戏。',
       model: 'gpt-test',
       effort: 'medium',
       attachments: [],
@@ -65,6 +65,58 @@ describe('GameEngineAdvisor', () => {
     expect(runtime.threads).toHaveLength(0);
     expect(runtime.turns).toHaveLength(0);
     expect(runtime.unsubscribed).toHaveLength(0);
+  });
+
+  it.each([
+    ['制作一个摄像头手势施法的3D游戏。', 'godot'],
+    ['做一个三维迷宫游戏', 'godot'],
+    ['做一个第一人称射击游戏', 'godot'],
+    ['使用 Godot 4 做一个横版动作游戏', 'godot'],
+    ['用 Three.js 做一个 3D 游戏', 'web'],
+    ['用 WebGL 做一个 3D 游戏', 'web'],
+    ['做个3D游戏，不用 Godot', 'web'],
+  ])('honors the explicit engine locally for %s', async (idea, engine) => {
+    const runtime = new AdvisorRuntime([]);
+    const advisor = new GameEngineAdvisor(runtime);
+    await expect(advisor.decide({
+      cwd: '/tmp/games', idea, attachments: [],
+      godot: { canCreateProjects: true, canExportWeb: true, version: '4.6.stable' },
+    })).resolves.toMatchObject({ engine, reasonCode: 'explicit-runtime' });
+    expect(runtime.threads).toHaveLength(0);
+  });
+
+  it.each(['不要3D，做个二维游戏', '附带一张3D模型参考图，做个卡牌游戏'])('keeps the advisor for %s', async (idea) => {
+    const runtime = new AdvisorRuntime([JSON.stringify({
+      engine: 'web', confidence: 'high', reasonCode: 'ui-driven-game', rationale: '以二维界面为主。',
+    })]);
+    await expect(new GameEngineAdvisor(runtime).decide({
+      cwd: '/tmp/games', idea, attachments: [],
+      godot: { canCreateProjects: true, canExportWeb: true, version: '4.6.stable' },
+    })).resolves.toMatchObject({ engine: 'web' });
+    expect(runtime.threads).toHaveLength(1);
+  });
+
+  it('explains missing editor and templates before starting a 3D project', async () => {
+    const runtime = new AdvisorRuntime([]);
+    const advisor = new GameEngineAdvisor(runtime);
+    const input = { cwd: '/tmp/games', idea: '做一个3D游戏', attachments: [] };
+    await expect(advisor.decide({ ...input,
+      godot: { canCreateProjects: false, canExportWeb: false, version: null },
+    })).rejects.toThrow(/未找到可用的 Godot 4.*环境管理/);
+    await expect(advisor.decide({ ...input,
+      godot: { canCreateProjects: true, canExportWeb: false, version: '4.6.stable.official.demo' },
+    })).rejects.toThrow(/Godot 4.6.stable，缺少匹配的 Web 导出模板/);
+    expect(runtime.threads).toHaveLength(0);
+  });
+
+  it('also blocks an advisor-selected Godot project when preview templates are missing', async () => {
+    const runtime = new AdvisorRuntime([JSON.stringify(godotDecision)]);
+    await expect(new GameEngineAdvisor(runtime).decide({
+      cwd: '/tmp/games', idea: '自由探索开放世界', attachments: [],
+      godot: { canCreateProjects: true, canExportWeb: false, version: '4.6.stable' },
+    })).rejects.toThrow('Web 导出模板');
+    expect(runtime.turns).toHaveLength(1);
+    expect(runtime.unsubscribed).toEqual(['advisor-thread']);
   });
 
   it('parses strict and fenced JSON decisions', () => {

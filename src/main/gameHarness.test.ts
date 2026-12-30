@@ -83,6 +83,24 @@ class CapturingRuntime extends EventEmitter {
 }
 
 describe('game harness required ImageGen contract', () => {
+  it('reserves rebuilds for the writer and directs both read-only roles to inspect existing outputs', async () => {
+    const runtime = new CapturingRuntime([
+      'Plan.', 'Built.', JSON.stringify({ verdict: 'pass', summary: 'Checked outputs.', findings: [] }),
+    ]);
+    const harness = new GameHarness(runtime as unknown as CodexAppServer);
+    await harness.run({
+      projectId: 'role-build', cwd: '/tmp/role-build', prompt: 'Run npm run build.',
+      imageGenerationSkill: { name: 'imagegen', path: '/tmp/imagegen/SKILL.md' },
+    });
+    expect(runtime.threads.map((thread) => thread.sandbox)).toEqual(['read-only', 'workspace-write', 'read-only']);
+    for (const thread of [runtime.threads[0], runtime.threads[2]]) {
+      expect(thread.developerInstructions).toContain('Never run builds, including npm run build');
+      expect(thread.developerInstructions).toContain('dist/index.html');
+      expect(thread.developerInstructions).toContain('Flag missing or stale output');
+    }
+    expect(runtime.threads[1].developerInstructions).not.toContain('Never run builds');
+  });
+
   it('injects the required ImageGen contract into planning, implementation, review, repair, and re-review', async () => {
     const runtime = new CapturingRuntime([
       'Plan the game.',
@@ -337,9 +355,8 @@ describe('game harness required ImageGen contract', () => {
       JSON.stringify({ verdict: 'pass', summary: 'Workspace review passed.', findings: [] }),
     ]);
     const harness = new GameHarness(runtime as unknown as CodexAppServer);
-    let signalSeen: AbortSignal | null = null;
-    let announceHostStarted = (): void => undefined;
-    const hostStarted = new Promise<void>((resolve) => { announceHostStarted = resolve; });
+    let announceHostStarted: (signal: AbortSignal) => void;
+    const hostStarted = new Promise<AbortSignal>((resolve) => { announceHostStarted = resolve; });
 
     const run = harness.run({
       projectId: 'project-stop-playtest',
@@ -347,15 +364,15 @@ describe('game harness required ImageGen contract', () => {
       prompt: 'Build a game.',
       imageGenerationSkill: { name: 'imagegen', path: '/tmp/imagegen/SKILL.md' },
       validateHostDelivery: (signal) => new Promise((_resolve, reject) => {
-        signalSeen = signal;
-        announceHostStarted();
         signal.addEventListener('abort', () => reject(new Error('playtest aborted')), { once: true });
+        announceHostStarted(signal);
       }),
     });
 
-    await hostStarted;
+    const signal = await hostStarted;
+    expect(signal.aborted).toBe(false);
     await expect(harness.stop('project-stop-playtest')).resolves.toBe(true);
-    expect(signalSeen?.aborted).toBe(true);
+    expect(signal.aborted).toBe(true);
     await expect(run).rejects.toBeInstanceOf(GameHarnessStoppedError);
   });
 
@@ -480,6 +497,10 @@ describe('game harness required ImageGen contract', () => {
     const prompt = buildExperiencePlaytestContract();
     expect(prompt).toContain('<experience_playtest_contract schema_version="1">');
     expect(prompt).toContain('launch/ready');
+    expect(prompt).toContain('id "launch-ready"');
+    expect(prompt).toContain('immediately preceding journey step');
+    expect(prompt).toContain('action "pause" for pause and resume');
+    expect(prompt).toContain('build/web/index.html');
     expect(prompt).toContain('positive progress feedback');
     expect(prompt).toContain('pause and resume');
     expect(prompt).toContain('`.arcove/playtest.json`');

@@ -370,12 +370,12 @@ export function Inspector({
       </div>
 
       <div className="inspector-toolbar">
-        <span>
+        <span className="inspector-context-label">
           {tab === 'preview'
-            ? showProductionScene ? 'ARCOVE PRODUCTION STUDIO' : 'LOCAL GAME PREVIEW'
+            ? showProductionScene ? '弧岛制作舞台' : '本地游戏试玩'
             : tab === 'assets'
-              ? 'GAME ASSET LIBRARY'
-              : 'PROJECT FILES'}
+              ? '项目素材工单与图库'
+              : '工程文件浏览'}
         </span>
         <div className="inspector-toolbar-actions">
           {tab === 'preview' && showExperienceReport ? (

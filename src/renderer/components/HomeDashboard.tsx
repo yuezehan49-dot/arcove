@@ -5,6 +5,7 @@ import {
   Gauge,
   Swords,
   Layers3,
+  ChevronDown,
   Compass,
   ArrowRight,
   Bot,
@@ -119,6 +120,7 @@ export function HomeDashboard({
   const [attachments, setAttachments] = useState<File[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState('');
   const [dragActive, setDragActive] = useState(false);
+  const [showAllProjects, setShowAllProjects] = useState(false);
   const ideaInputRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -259,22 +261,19 @@ export function HomeDashboard({
             </div>
 
             {showSetup ? (
-              <div className="home-project-grid" role="group" aria-label="选择接入方式">
+              <div className="home-setup-strip" role="group" aria-label="选择接入方式">
+                <span className="home-setup-label">首次连接：</span>
                 <button type="button" onClick={() => onOpenSettings('llm')}>
-                  <span className="home-project-art"><KeyRound size={22} /></span>
-                  <span className="home-project-copy">
-                    <strong>用 API Key</strong>
-                    <small>连接模型供应商，两个内核共用</small>
-                  </span>
-                  <ArrowRight size={16} />
+                  <KeyRound size={15} />
+                  <strong>配置 API Key</strong>
+                  <small>双内核通用</small>
+                  <ArrowRight size={13} />
                 </button>
                 <button type="button" onClick={() => onOpenSettings('account')}>
-                  <span className="home-project-art art-1"><LogIn size={22} /></span>
-                  <span className="home-project-copy">
-                    <strong>用 ChatGPT 登录</strong>
-                    <small>通过 Codex 使用账户中的模型</small>
-                  </span>
-                  <ArrowRight size={16} />
+                  <LogIn size={15} />
+                  <strong>登录 ChatGPT</strong>
+                  <small>Codex 账户</small>
+                  <ArrowRight size={13} />
                 </button>
               </div>
             ) : null}
@@ -400,11 +399,12 @@ export function HomeDashboard({
             </div>
 
             <div className="home-idea-starters" aria-label="游戏创意快捷选项">
+              <span className="home-starters-label"><Sparkles size={13} aria-hidden="true" /> 灵感示例</span>
               {IDEA_STARTERS.map((starter, index) => {
                 const Icon = STARTER_ICONS[index];
                 return (
                   <button key={starter.label} type="button" onClick={() => setIdea(starter.prompt)}>
-                    <Icon size={15} aria-hidden="true" /> {starter.label}
+                    <Icon size={14} aria-hidden="true" /> {starter.label}
                   </button>
                 );
               })}
@@ -414,37 +414,49 @@ export function HomeDashboard({
 
         <section className="home-projects" aria-labelledby="recent-projects-title">
           <header>
-            <div>
-              <span>RECENT</span>
+            <div className="home-projects-heading">
               <h2 id="recent-projects-title">最近的游戏</h2>
+              {projects.length > 0 ? <span className="home-projects-count">{projects.length}</span> : null}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setIdea('');
-                ideaInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                ideaInputRef.current?.focus({ preventScroll: true });
-              }}
-            >
-              新建游戏 <ArrowRight size={14} />
-            </button>
+            <div className="home-projects-actions">
+              {projects.length > 4 ? (
+                <button
+                  type="button"
+                  className="home-projects-drawer-btn"
+                  aria-expanded={showAllProjects}
+                  onClick={() => setShowAllProjects((current) => !current)}
+                >
+                  {showAllProjects ? '收起列表' : `展开全部 (${projects.length})`}
+                  <ChevronDown size={13} className={showAllProjects ? 'is-open' : ''} />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setIdea('');
+                  ideaInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  ideaInputRef.current?.focus({ preventScroll: true });
+                }}
+              >
+                新建游戏 <ArrowRight size={14} />
+              </button>
+            </div>
           </header>
           {projects.length > 0 ? (
             <div className="home-project-grid">
-              {projects.slice(0, 6).map((project, index) => (
+              {(showAllProjects ? projects : projects.slice(0, 4)).map((project, index) => (
                 <button key={project.id} type="button" onClick={() => onOpenProject(project)}>
                   <span className={`home-project-art art-${index % 4}`}>
                     {project.icon ? (
                       <ProjectIconImage project={project} className="project-icon-img" />
                     ) : (
-                      <Gamepad2 size={22} />
+                      <Gamepad2 size={20} />
                     )}
                     <i className={`status-dot status-${project.status}`} />
                   </span>
                   <span className="home-project-copy">
                     <strong>{project.name}</strong>
-                    <small>{project.engine === 'godot' ? 'GODOT 4' : 'WEB'} · {PROJECT_STATUS_LABELS[project.status]}</small>
-                    <time dateTime={project.updatedAt}>{formatRelative(project.updatedAt)}</time>
+                    <small>{project.engine === 'godot' ? 'GODOT 4' : 'WEB'} · {PROJECT_STATUS_LABELS[project.status]} · <time dateTime={project.updatedAt}>{formatRelative(project.updatedAt)}</time></small>
                   </span>
                   <ArrowRight size={15} />
                 </button>
@@ -452,9 +464,11 @@ export function HomeDashboard({
             </div>
           ) : (
             <div className="home-project-empty">
-              <Sparkles size={20} />
-              <strong>第一个游戏会出现在这里</strong>
-              <span>写下第一条创意，开始制作。</span>
+              <Sparkles size={17} />
+              <div>
+                <strong>第一个游戏会出现在这里</strong>
+                <span>在上方写下一句玩法创意，弧岛会自动创建本地工程并启动制作。</span>
+              </div>
             </div>
           )}
         </section>

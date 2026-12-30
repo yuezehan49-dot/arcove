@@ -1,4 +1,5 @@
 import type { GameEngine } from '../shared/contracts.js';
+import { godotSetupIssue, requestedEngine, type GodotReadiness } from '../shared/godot.js';
 import type {
   StartThreadOptions,
   StartTurnOptions,
@@ -34,11 +35,7 @@ export interface GameEngineAdvisorInput {
   model?: string | null;
   effort?: string | null;
   attachments: readonly EngineAdvisorAttachment[];
-  godot: {
-    canCreateProjects: boolean;
-    canExportWeb: boolean;
-    version: string | null;
-  };
+  godot: GodotReadiness;
 }
 
 interface EngineAdvisorRuntime {
@@ -80,6 +77,15 @@ export class GameEngineAdvisor {
 
   async decide(input: GameEngineAdvisorInput): Promise<GameEngineDecision> {
     validateAdvisorInput(input);
+    const requested = requestedEngine(input.idea);
+    if (requested) {
+      const issue = requested === 'godot' && godotSetupIssue(input.godot);
+      if (issue) throw new Error(issue);
+      return {
+        engine: requested, confidence: 'high', reasonCode: 'explicit-runtime',
+        rationale: requested === 'godot' ? '按项目的 3D 或 Godot 要求使用 Godot 4。' : '按项目要求使用 Web。',
+      };
+    }
     if (!input.godot.canCreateProjects) {
       return {
         engine: 'web',
@@ -99,7 +105,7 @@ export class GameEngineAdvisor {
 
     try {
       let prompt = buildGameEngineAdvisorPrompt(input);
-      let lastError: Error | null = null;
+      let lastError = new Error('未收到引擎判断结果');
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const result = await this.#runtime.runTurn({
           threadId,
@@ -113,15 +119,21 @@ export class GameEngineAdvisor {
         if (result.status !== 'completed') {
           lastError = new Error(`引擎判断 Agent 以 ${result.status} 状态结束`);
         } else {
+          let decision: GameEngineDecision | undefined;
           try {
-            return parseGameEngineDecision(result.text, input.godot.canCreateProjects);
+            decision = parseGameEngineDecision(result.text, input.godot.canCreateProjects);
           } catch (error) {
             lastError = asError(error);
+          }
+          if (decision) {
+            const issue = decision.engine === 'godot' && godotSetupIssue(input.godot);
+            if (issue) throw new Error(issue);
+            return decision;
           }
         }
         prompt = `${REPAIR_PROMPT}\n\n<validation_error>${escapeXml(lastError.message)}</validation_error>`;
       }
-      throw new Error(`引擎判断 Agent 未返回有效结果：${lastError?.message ?? '未知错误'}`);
+      throw new Error(`引擎判断 Agent 未返回有效结果：${lastError.message}`);
     } finally {
       await this.#runtime.unsubscribeThread(threadId).catch(() => undefined);
     }

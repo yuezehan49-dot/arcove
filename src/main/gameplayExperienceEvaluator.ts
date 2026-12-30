@@ -458,7 +458,7 @@ export function parseGameplayPlaytestManifest(value: unknown): GameplayPlaytestM
     const step = requireRecord(rawStep, path);
     requireOnlyKeys(step, ['id', 'action', 'inputs', 'observe', 'capture'], path);
     const id = requireIdentifier(step.id, `${path}.id`);
-    if (id === 'success' || id === 'post-action-settle') {
+    if (id === 'launch' || id === 'success' || id === 'post-action-settle') {
       throw new Error(`${path}.id 与宿主保留步骤冲突：${id}`);
     }
     if (stepIds.has(id)) throw new Error(`${path}.id 重复：${id}`);
@@ -478,7 +478,7 @@ export function parseGameplayPlaytestManifest(value: unknown): GameplayPlaytestM
       && !observe.some((observation) =>
         observation.kind === 'screen-change' && observation.baselineStepId === previousStepId)
     ) {
-      throw new Error(`${path} 的 ${action} 必须相对紧邻步骤 ${previousStepId} 声明 screen-change`);
+      throw new Error(`${path} 的 ${action} 必须相对紧邻步骤 ${previousStepId} 声明 screen-change，请设置 baselineStepId 为 "${previousStepId}"`);
     }
     const capture = requireSafeCaptureName(step.capture, `${path}.capture`);
     if (captures.has(capture)) throw new Error(`${path}.capture 重复：${capture}`);
@@ -1858,6 +1858,20 @@ function buildReport(state: EvaluationState, checkedAt: Date): GameplayExperienc
           : '重新开始操作没有产生可检测的画面反馈。',
     },
   ];
+  const configuration = state.errors.find(error => error.kind === 'configuration');
+  if (configuration) {
+    // The window has not opened yet. Do not report speculative runtime or rendering failures.
+    for (const check of checks) {
+      if (check.id === 'load') {
+        check.label = '试玩清单';
+        check.status = 'repair';
+        check.message = `请修正 .arcove/playtest.json 中的配置。${configuration.message}`;
+      } else {
+        check.status = 'skipped';
+        check.message = '试玩清单校验未通过，此项尚未执行。';
+      }
+    }
+  }
   const repairRequired = checks.some((check) => check.status === 'repair')
     || state.observations.some((observation) => observation.status === 'repair');
   const applicable = checks.filter((check) => check.status !== 'skipped');
@@ -1871,9 +1885,11 @@ function buildReport(state: EvaluationState, checkedAt: Date): GameplayExperienc
     checkedAt: checkedAt.toISOString(),
     durationMs: Math.max(0, Date.now() - state.startedAt),
     reportPath: state.reportPath,
-    summary: repairRequired
-      ? `体验评测发现 ${checks.filter((check) => check.status === 'repair').length} 项需要修复。`
-      : '自动试玩完成，加载、操作、动画与重开检查均通过。',
+    summary: configuration
+      ? `尚未启动试玩，请修正 .arcove/playtest.json。${configuration.message}`
+      : repairRequired
+        ? `体验评测发现 ${checks.filter((check) => check.status === 'repair').length} 项需要修复。`
+        : '自动试玩完成，加载、操作、动画与重开检查均通过。',
     checks,
     surface: state.surface,
     actions: state.actions,

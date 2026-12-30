@@ -78,6 +78,7 @@ import {
   type EngineAdvisorAttachment,
 } from './gameEngineAdvisor.js';
 import { GodotEnvironmentService } from './godotEnvironmentService.js';
+import { godotSetupIssue } from '../shared/godot.js';
 import {
   archiveLatestGameplayExperienceReport,
   GameplayExperienceEvaluator,
@@ -249,6 +250,7 @@ async function launch(): Promise<void> {
   assetPlanStore = new AssetPlanStore(join(userData, 'asset-plans.json'));
   godotEnvironmentService = new GodotEnvironmentService({
     storageFile: join(userData, 'godot-environment.json'),
+    bundledDirectory: join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build'), 'godot-runtime'),
   });
   imageGenerationAttestations = new ImageGenerationAttestationStore(
     join(userData, 'image-generation-attestations.json'),
@@ -725,12 +727,6 @@ function bindIpc(): void {
         await advisor.stop();
       }
     });
-    if (decision.engine === 'godot' && !godot.canCreateProjects) {
-      throw new Error('引擎判断 Agent 选择了 Godot，但 Godot 4 环境尚未就绪；请先打开设置 → 环境管理。');
-    }
-    const exportGodotStarter = decision.engine === 'godot'
-      && godot.canExportProjects
-      && godot.exportTemplates.targets.web;
     const project = await withProceduralIcon(
       await projectStore.create({
         name: projectName,
@@ -778,7 +774,7 @@ function bindIpc(): void {
     }
     if (project.engine === 'godot') {
       try {
-        await verifyGodotProject(project, exportGodotStarter);
+        await verifyGodotProject(project);
       } catch (error) {
         const failed = await updateProject(project.id, {
           status: 'failed',
@@ -858,14 +854,10 @@ function bindIpc(): void {
       project = locatedProject;
       if (project.engine === 'godot') {
         const godot = await godotEnvironmentService.refresh();
-        if (!godot.canCreateProjects) {
-          throw new Error('Godot 4 环境未就绪；请先在设置 → 环境管理中修复引擎路径。');
-        }
-        if (!godot.canExportProjects || !godot.exportTemplates.targets.web) {
-          throw new Error(
-            `Godot ${godot.tool.version ?? '4'} 的 Web Export Templates 未就绪；请先在设置 → 环境管理中安装精确匹配的导出模板。`,
-          );
-        }
+        const issue = godotSetupIssue({
+          canCreateProjects: godot.canCreateProjects, canExportWeb: godot.canExportProjects, version: godot.tool.version,
+        });
+        if (issue) throw new Error(issue);
       }
       const active = provider ?? codexProviderForRun();
       const status = provider ? null : await runtime.start();
@@ -1216,7 +1208,10 @@ function bindIpc(): void {
     }
     return projectStore.saveSettings(validated);
   });
-  handle('noobi:environment:get', () => environmentStatusSnapshot());
+  handle('noobi:environment:get', async () => {
+    await godotEnvironmentService.refresh();
+    return environmentStatusSnapshot();
+  });
   handle('noobi:environment:refresh', async () => {
     await Promise.all([
       godotEnvironmentService.refresh(),
@@ -1649,12 +1644,11 @@ async function environmentStatusSnapshot(): Promise<EnvironmentStatusSnapshot> {
   };
   const codexTool = codexEnvironmentTool(runtime.status);
   const tools = [nodeTool, codexTool, godot.tool];
-  const canCreateGodotProjects = tools.every((tool) => tool.state === 'ready')
-    && godot.canCreateProjects;
+  const canCreateGodotProjects = godot.canCreateProjects;
   const canExportGodotProjects = canCreateGodotProjects && godot.canExportProjects;
-  const state: EnvironmentStatusSnapshot['state'] = !canCreateGodotProjects
+  const state: EnvironmentStatusSnapshot['state'] = !canCreateGodotProjects || !canExportGodotProjects
     ? 'blocked'
-    : !canExportGodotProjects || godot.exportTemplates.issues.length > 0
+    : codexTool.state !== 'ready' || godot.exportTemplates.issues.length > 0
       ? 'attention'
       : 'ready';
   return {
@@ -1890,7 +1884,9 @@ async function performProjectExperienceEvaluation(
     title: report.verdict === 'pass' ? '体验评测 · 通过' : '体验评测 · 需要修复',
     message: report.verdict === 'pass'
       ? `自动试玩完成，体验评分 ${Math.round(report.score)}/100。`
-      : `自动试玩评分 ${Math.round(report.score)}/100；${failed.map((check) => check.label).join('、') || '存在未通过步骤'}。`,
+      : failed.length === 1
+        ? `${failed[0].label} · ${failed[0].message}`
+        : `自动试玩评分 ${Math.round(report.score)}/100；${failed.map((check) => check.label).join('、') || '存在未通过步骤'}。`,
     stage: 'verify',
     timestamp: new Date().toISOString(),
     method: `playtest/experience/${report.verdict}`,
@@ -1904,7 +1900,7 @@ async function verifyProductionBuildForExperience(
 ): Promise<void> {
   throwIfExperienceEvaluationAborted(signal);
   if (project.engine === 'godot') {
-    await verifyGodotProject(project, true, signal);
+    await verifyGodotProject(project, signal);
     throwIfExperienceEvaluationAborted(signal);
     return;
   }
@@ -1939,7 +1935,7 @@ async function validateProjectDelivery(
 
   if (project.engine === 'godot') {
     try {
-      await verifyGodotProject(project, true, signal);
+      await verifyGodotProject(project, signal);
     } catch (error) {
       productionBuildReady = false;
       findings.push(
@@ -2091,7 +2087,6 @@ function throwIfDeliveryAborted(signal: AbortSignal): void {
 
 async function verifyGodotProject(
   project: ProjectRecord,
-  exportWeb: boolean,
   signal?: AbortSignal,
 ): Promise<void> {
   throwIfExperienceEvaluationAborted(signal);
@@ -2102,9 +2097,7 @@ async function verifyGodotProject(
     projectId: project.id,
     kind: 'lifecycle',
     title: 'Godot · 构建验证',
-    message: exportWeb
-      ? '正在执行资源导入、场景检查和 Web 正式导出。'
-      : '正在执行资源导入和场景检查；导出模板就绪后再生成 Web 构建。',
+    message: '正在执行资源导入、场景检查和 Web 正式导出。',
     stage: 'verify',
     timestamp: new Date().toISOString(),
     method: 'godot/verify/started',
@@ -2122,20 +2115,6 @@ async function verifyGodotProject(
   });
   throwIfExperienceEvaluationAborted(signal);
   assertGodotTask(validated, project.root, '场景与脚本检查');
-
-  if (!exportWeb) {
-    emitAgentEvent({
-      id: randomUUID(),
-      projectId: project.id,
-      kind: 'lifecycle',
-      title: 'Godot · 工程验证通过',
-      message: '资源导入和场景检查通过；安装精确匹配的 Web Export Templates 后即可生成预览。',
-      stage: 'verify',
-      timestamp: new Date().toISOString(),
-      method: 'godot/verify/completed-without-export',
-    });
-    return;
-  }
 
   const outputPath = join(project.root, 'build', 'web', 'index.html');
   throwIfExperienceEvaluationAborted(signal);

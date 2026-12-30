@@ -292,7 +292,7 @@ export function ProjectRail({
             <Gauge size={15} />
             <span>
               <strong>{runtimeLabel(runtime)}</strong>
-              <small>{runtime.version ?? 'RUNTIME STATUS'}</small>
+              <small>{runtime.version ?? '点击检查运行时'}</small>
             </span>
             <i className={`runtime-dot state-${runtime.state}`} />
           </button>

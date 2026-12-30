@@ -1,6 +1,8 @@
 node_modules/
 dist/
 release/
+/build/godot-runtime/
+/build/.godot-stage-*/
 coverage/
 *.log
 .DS_Store

@@ -119,6 +119,10 @@ describe('gameplay experience pure checks', () => {
   });
 
   it('requires ordered adjacent baselines and collision-free lowercase evidence names', () => {
+    const reservedStep = structuredClone(validManifest());
+    reservedStep.journey[0].id = 'launch';
+    expect(() => parseGameplayPlaytestManifest(reservedStep)).toThrow('宿主保留步骤冲突：launch');
+
     const futureBaseline = structuredClone(validManifest());
     (futureBaseline.journey[2].observe as Array<Record<string, unknown>>)[0].baselineStepId = 'primary-action';
     expect(() => parseGameplayPlaytestManifest(futureBaseline)).toThrow('此前步骤');
@@ -550,6 +554,12 @@ describe('GameplayExperienceEvaluator', () => {
 
     expect(report.verdict).toBe('repair');
     expect(report.errors[0]).toMatchObject({ kind: 'configuration' });
+    expect(report.score).toBe(0);
+    expect(report.summary).toContain('尚未启动试玩');
+    expect(report.summary).toContain(report.errors[0].message);
+    expect(report.checks.filter(check => check.status !== 'skipped')).toEqual([
+      expect.objectContaining({ label: '试玩清单', status: 'repair', message: expect.stringContaining(report.errors[0].message) }),
+    ]);
     expect(created).toBe(false);
     expect(report.reportPath).toBe('artifacts/playtest/latest/report.json');
   });

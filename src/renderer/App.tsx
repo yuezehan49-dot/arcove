@@ -1,8 +1,11 @@
 import {
   ChevronDown,
   FolderOpen,
+  ListFilter,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Sun,
   X,
@@ -30,6 +33,7 @@ import type {
 } from '../shared/contracts';
 import { isReasoningEffort, projectEffortFor, projectModelFor } from '../shared/contracts';
 import { apiEfforts } from '../shared/modelCatalog';
+import { godotIssueFromSnapshot, requestedEngine } from '../shared/godot';
 import { ApprovalModal } from './components/ApprovalModal';
 import { Composer } from './components/Composer';
 import { DeleteProjectModal } from './components/DeleteProjectModal';
@@ -84,6 +88,8 @@ export function App() {
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSection>('account');
   const [railOpen, setRailOpen] = useState(false);
   const [homeRailCollapsed, setHomeRailCollapsed] = useState(false);
+  const [assistantCollapsed, setAssistantCollapsed] = useState(false);
+  const [streamCompact, setStreamCompact] = useState(true);
   const [error, setError] = useState('');
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [loadingError, setLoadingError] = useState('');
@@ -97,6 +103,10 @@ export function App() {
   const selectedId = viewTransition.visible.kind === 'project'
     ? viewTransition.visible.projectId
     : undefined;
+
+  useEffect(() => {
+    setAssistantCollapsed(false);
+  }, [selectedId]);
 
   const selected = useMemo(
     () => projects.find((project) => project.id === selectedId),
@@ -357,6 +367,13 @@ export function App() {
     setError('');
     let projectDirectory: string | null = null;
     try {
+      if (requestedEngine(input.idea) === 'godot') {
+        const issue = godotIssueFromSnapshot(await window.noobi.getEnvironmentStatus());
+        if (issue) {
+          setError(issue);
+          return;
+        }
+      }
       projectDirectory = await window.noobi.chooseProjectDirectory();
     } catch (reason) {
       setError(toMessage(reason));
@@ -596,7 +613,19 @@ export function App() {
           </button>
 
           <div className="topbar-project">
-            <strong>{selected?.name ?? '弧岛工作台'}</strong>
+            {selected ? (
+              <button
+                className="topbar-project-rename"
+                type="button"
+                title="点击重命名游戏"
+                aria-label={`重命名 ${selected.name}`}
+                onClick={() => setRenameTarget(selected)}
+              >
+                <strong>{selected.name}</strong>
+              </button>
+            ) : (
+              <strong>弧岛工作台</strong>
+            )}
             {selected ? (
               <>
                 <span className={`engine-chip engine-${selected.engine}`}>
@@ -610,6 +639,18 @@ export function App() {
           </div>
 
           <div className="topbar-actions">
+            <button
+              className={`topbar-drawer-toggle${assistantCollapsed ? ' is-active' : ''}`}
+              type="button"
+              aria-expanded={!assistantCollapsed}
+              aria-controls="production-assistant"
+              aria-label={assistantCollapsed ? '展开制作助手抽屉' : '收纳制作助手抽屉'}
+              title={assistantCollapsed ? '展开制作助手抽屉' : '收纳制作助手，专注预览画布'}
+              onClick={() => setAssistantCollapsed((current) => !current)}
+            >
+              {assistantCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+              <span>{assistantCollapsed ? '展开助手' : '专注画布'}</span>
+            </button>
             <button
               className="icon-button"
               type="button"
@@ -642,27 +683,36 @@ export function App() {
         </header> : null}
 
         {selected ? (
-          <div className={`production-layout status-${selected.status}`}>
-            <section className="production-center">
+          <div className={`production-layout status-${selected.status}${assistantCollapsed ? ' is-assistant-collapsed' : ''}`}>
+            <section id="production-assistant" className="production-center" aria-hidden={assistantCollapsed || undefined}>
               <header className="agent-pane-heading">
-                <div>
+                <div className="agent-pane-title">
                   <span>制作助手</span>
-                  <button
-                    className="agent-project-name"
-                    type="button"
-                    title="重命名游戏"
-                    aria-label={`重命名 ${selected.name}`}
-                    onClick={() => setRenameTarget(selected)}
-                  >
-                    {selected.name}
-                  </button>
-                  <small>{selected.status === 'running' ? '正在持续制作与验证' : '可以继续提出修改要求'}</small>
+                  <small>{selected.status === 'running' ? '正在持续制作与验证' : '输入想法继续调整玩法与素材'}</small>
                 </div>
-                <span className={`status-chip status-${selected.status}`}>
-                  {PROJECT_STATUS_LABELS[selected.status]}
-                </span>
+                <div className="agent-pane-controls">
+                  <button
+                    className={`stream-density-toggle${streamCompact ? ' is-compact' : ''}`}
+                    type="button"
+                    aria-pressed={!streamCompact}
+                    title={streamCompact ? '当前为简洁模式，点击显示完整技术日志' : '当前为详细模式，点击切换简洁视图'}
+                    onClick={() => setStreamCompact((current) => !current)}
+                  >
+                    <ListFilter size={12} />
+                    <span>{streamCompact ? '简洁' : '详细'}</span>
+                  </button>
+                  <button
+                    className="icon-button compact agent-collapse-btn"
+                    type="button"
+                    aria-label="收起制作助手"
+                    title="收纳制作助手抽屉"
+                    onClick={() => setAssistantCollapsed(true)}
+                  >
+                    <PanelLeftClose size={14} />
+                  </button>
+                </div>
               </header>
-              <EventStream project={selected} events={selectedEvents} />
+              <EventStream project={selected} events={selectedEvents} compact={streamCompact} />
               <Composer
                 key={selected.id}
                 project={{ ...selected, model: projectModel, modelEffort: projectEffort }}
@@ -767,6 +817,11 @@ export function App() {
       {error ? (
         <div className="error-toast" role="alert">
           <span>{error}</span>
+          {error.includes('环境管理') && (
+            <button type="button" className="godot-settings-link" onClick={() => { setError(''); openSettings('environment'); }}>
+              环境管理
+            </button>
+          )}
           <button type="button" aria-label="关闭错误提示" onClick={() => setError('')}>
             <X size={14} />
           </button>

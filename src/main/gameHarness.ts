@@ -164,10 +164,17 @@ export function reusableImplementerThreadId(
   return storedToolsetVersion === GAME_HARNESS_TOOLSET_VERSION ? threadId : null;
 }
 
+const READ_ONLY_BUILD_INSTRUCTIONS = `
+Never run builds, including npm run build, Vite or Godot export, in this read-only role. They rewrite output
+directories and can fail with EPERM here. Inspect existing production artifacts (dist/index.html and its referenced
+assets, or build/web for Godot) with read-only checks. Flag missing or stale output for the Implementer to rebuild.
+`.trim();
+
 const PLANNER_INSTRUCTIONS = `
 You are the Planner in Arcove's game-building harness.
 Inspect the current workspace and turn the user's request into a concrete, ordered implementation plan.
 You are strictly read-only: do not edit files, install dependencies, or perform any mutating command.
+${READ_ONLY_BUILD_INSTRUCTIONS}
 Call out the relevant existing files, gameplay behavior, acceptance checks, and likely risks.
 Every plan must contain the required animation needs assessment. Classify the presentation as 2D, 2.5D, or actual
 3D, then decide whether animation assets must be generated, can reuse verified existing frames or a real GLB clip,
@@ -223,6 +230,7 @@ animation is not needed, document why and implement visible programmatic motion 
 const REVIEWER_INSTRUCTIONS = `
 You are the Reviewer in Arcove's game-building harness.
 You are strictly read-only: inspect the actual workspace and use only non-mutating checks.
+${READ_ONLY_BUILD_INSTRUCTIONS}
 Review correctness, playability, regressions, missing requirements, and verification evidence.
 Inspect \`.arcove/playtest.json\` and verify that it describes a coherent, bounded one-session route through launch,
 start, movement, the primary action, feedback, pause/resume, and restart using controls that production code really
@@ -1270,6 +1278,13 @@ PlaytestInput is exactly one of {"type":"key","code":"KeyboardEvent.code","holdM
 {"type":"drag","fromXRatio":0..1,"fromYRatio":0..1,"toXRatio":0..1,"toYRatio":0..1,"button":0|1|2,"durationMs":16..3000},
 or {"type":"wait","ms":0..10000}. Use look for first/third-person camera motion and drag for card, inventory,
 map, aiming, or touch-like gestures; do not approximate either with a single click.
+Begin with action "launch" and id "launch-ready". The IDs "launch", "success" and "post-action-settle" are reserved.
+Every start, move, primary and restart step (including repeated actions) needs a screen-change observation whose
+baselineStepId is the immediately preceding journey step's id, even after a wait. Use two distinct steps with
+action "pause" for pause and resume. For Godot use build/web/index.html and canvas-not-blank or screen-change
+for rendered gameplay. text-visible and element-visible only inspect the DOM, not text drawn on a canvas.
+Arcove runs Godot import, validation and Web export through its configured or bundled editor. If no godot command
+is on PATH, leave those checks pending for the host and inspect the scene sources and any existing artifacts.
 Use project-relative paths and stable IDs. Do not include JavaScript expressions, shell commands, URLs, absolute
 paths, secrets, selectors that escape the game document, or instructions to access files outside the workspace.
 Each common action must map to real production input; a move-only game may make primary a contextual interact input,

@@ -151,14 +151,14 @@ export function Composer({
         <div className="composer-context">
           <span>
             <WandSparkles size={13} />
-            {resumable ? '继续制作' : '开始制作'}
+            {resumable ? '继续迭代' : '开始制作'}
           </span>
-          <span title={project.threadId ?? undefined}>
+          <span title={project.threadId ? `会话 ID: ${project.threadId}` : undefined}>
             {running
               ? (queuedRun ? '下一条要求已排队' : '正在制作，可先输入下一条要求')
               : (project.threadId
-                  ? `THREAD ${project.threadId.slice(0, 8).toUpperCase()}`
-                  : 'NEW THREAD')}
+                  ? '已关联会话'
+                  : '新会话')}
           </span>
         </div>
         <textarea

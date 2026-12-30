@@ -19,6 +19,7 @@ import type {
   EnvironmentToolStatus,
 } from '../../shared/contracts';
 import { toMessage } from '../ui';
+import { godotIssueFromSnapshot } from '../../shared/godot';
 
 interface EnvironmentSettingsProps {
   onMessage: (message: string) => void;
@@ -117,6 +118,8 @@ export function EnvironmentSettings({ onMessage }: EnvironmentSettingsProps) {
   const summary = environmentSummary(snapshot, busy === 'loading');
   const godot = snapshot?.tools.find((tool) => tool.id === 'godot');
   const configuredManually = Boolean(godot?.configuredPath);
+  const templateState = snapshot?.exportTemplates.state === 'ready' && !snapshot.exportTemplates.targets.web
+    ? 'missing' : snapshot?.exportTemplates.state ?? 'unknown';
 
   return (
     <section className="environment-settings" aria-busy={busy !== null}>
@@ -193,7 +196,7 @@ export function EnvironmentSettings({ onMessage }: EnvironmentSettingsProps) {
       </div>
 
       {snapshot ? (
-        <section className={`export-templates-panel state-${snapshot.exportTemplates.state}`}>
+        <section className={`export-templates-panel state-${templateState}`}>
           <header>
             <div className="export-templates-icon"><Boxes size={18} /></div>
             <div>
@@ -201,8 +204,8 @@ export function EnvironmentSettings({ onMessage }: EnvironmentSettingsProps) {
               <strong>多平台导出模板</strong>
               <small>{exportTemplateDescription(snapshot)}</small>
             </div>
-            <EnvironmentBadge tone={templateTone(snapshot.exportTemplates.state)}>
-              {templateStateLabel(snapshot.exportTemplates.state)}
+            <EnvironmentBadge tone={templateTone(templateState)}>
+              {templateStateLabel(templateState)}
             </EnvironmentBadge>
           </header>
 
@@ -213,7 +216,7 @@ export function EnvironmentSettings({ onMessage }: EnvironmentSettingsProps) {
                 <div className={available ? 'is-ready' : 'is-missing'} key={id}>
                   {available ? <Check size={13} /> : <CircleX size={13} />}
                   <span>{label}</span>
-                  <small>{available ? 'READY' : 'MISSING'}</small>
+                  <small>{available ? '已就绪' : id === 'web' ? '缺少模板' : '可选'}</small>
                 </div>
               );
             })}
@@ -264,8 +267,8 @@ export function EnvironmentSettings({ onMessage }: EnvironmentSettingsProps) {
           />
           <CapabilityItem
             ready={snapshot.canExportGodotProjects}
-            label="导出可交付游戏"
-            detail="Web 与桌面构建需要匹配的 Export Templates"
+            label="导出 Web 试玩版"
+            detail="弧岛预览需要匹配的 Web 模板，桌面模板可选"
           />
         </div>
       ) : null}
@@ -364,9 +367,7 @@ export function environmentSummary(
       tone: 'ready',
       code: 'ENV / OPERATIONAL',
       title: '游戏生产环境已就绪',
-      detail: snapshot.canExportGodotProjects
-        ? 'Godot 项目创建、验证和多平台导出均可使用。'
-        : '核心工具已就绪；安装导出模板后即可交付多平台游戏。',
+      detail: 'Godot 项目创建、验证和 Web 试玩导出已就绪。',
     };
   }
   if (snapshot.state === 'blocked') {
@@ -374,7 +375,7 @@ export function environmentSummary(
       tone: 'blocked',
       code: 'ENV / BLOCKED',
       title: '关键工具缺失或不兼容',
-      detail: '请处理下方红色项目，再启动 Godot 游戏 Agent。',
+      detail: godotIssueFromSnapshot(snapshot) ?? '请检查下方的环境状态。',
     };
   }
   return {
@@ -420,12 +421,13 @@ function templateStateLabel(state: EnvironmentStatusSnapshot['exportTemplates'][
 }
 
 function exportTemplateDescription(snapshot: EnvironmentStatusSnapshot): string {
-  if (snapshot.exportTemplates.state === 'ready') return '模板版本与当前 Godot 匹配，可执行正式导出。';
-  if (snapshot.exportTemplates.state === 'missing') return 'Godot 可以创建和预览项目，但正式导出会被阻止。';
+  if (snapshot.exportTemplates.targets.web) return '已找到匹配的 Web 模板，可以制作并预览 Godot 游戏。';
+  if (snapshot.exportTemplates.state !== 'unknown') return '缺少匹配的 Web 模板，暂时无法制作和预览 Godot 游戏。';
   return '定位到兼容的 Godot 后，将自动检查对应版本的模板。';
 }
 
 function sourceLabel(source: EnvironmentToolStatus['source']): string {
+  if (source === 'bundled') return '应用内置';
   return source ? source.replaceAll('-', ' ').toUpperCase() : 'AUTO DISCOVERY';
 }
 

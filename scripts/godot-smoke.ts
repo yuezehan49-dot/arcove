@@ -1,17 +1,25 @@
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { GameEngineAdvisor } from '../src/main/gameEngineAdvisor.js';
 import { GodotEnvironmentService } from '../src/main/godotEnvironmentService.js';
 import { PreviewServer } from '../src/main/previewServer.js';
 import { ProjectStore } from '../src/main/projectStore.js';
 
-const root = await mkdtemp(join(tmpdir(), 'noobi-godot-smoke-'));
+const index = process.argv.indexOf('--bundled');
+if (index >= 0 && !process.argv[index + 1]) throw new Error('Expected --bundled <godot-runtime directory>');
+const bundledDirectory = index >= 0 ? resolve(process.argv[index + 1]) : undefined;
+const test3d = process.argv.includes('--3d');
+const root = await realpath(await mkdtemp(join(tmpdir(), 'arcove-godot-smoke-')));
 
 try {
   const environment = new GodotEnvironmentService({
     storageFile: join(root, 'godot-environment.json'),
+    bundledDirectory,
+    ...(bundledDirectory ? { environment: { PATH: '' }, homeDirectory: root, templateRoots: [] } : {}),
   });
   const status = await environment.init();
+  if (bundledDirectory && status.tool.source !== 'bundled') throw new Error('The embedded editor was not selected.');
   if (!status.canCreateProjects || !status.tool.binaryPath) {
     throw new Error(status.tool.message);
   }
@@ -23,15 +31,45 @@ try {
     storageFile: join(root, 'projects.json'),
     defaultWorkspace: join(root, 'games'),
   });
+  const idea = test3d ? '做一款3D游戏' : '使用 Godot 验证模板和导出流程';
+  const unexpected = async (): Promise<never> => { throw new Error('Unexpected model request'); };
+  const decision = await new GameEngineAdvisor({
+    startThread: unexpected, runTurn: unexpected, unsubscribeThread: unexpected,
+  }).decide({
+    cwd: root, idea, attachments: [],
+    godot: {
+      canCreateProjects: status.canCreateProjects, canExportWeb: status.canExportProjects, version: status.tool.version,
+    },
+  });
+  if (decision.engine !== 'godot') throw new Error('Explicit Godot / 3D routing failed.');
   const project = await store.create({
-    name: 'Noobi Godot Smoke',
-    idea: 'Verify the real Noobi Godot starter, validation, and Web export pipeline.',
+    name: 'Arcove Godot Smoke',
+    idea,
     parentDirectory: join(root, 'games'),
     model: null,
-    engine: 'godot',
+    engine: decision.engine,
     targetFrameRate: 60,
   });
 
+  if (test3d) {
+    await writeFile(join(project.root, 'scenes/main.tscn'), `[gd_scene load_steps=2 format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_test"]
+
+[node name="World" type="Node3D"]
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 0, 3)
+current = true
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.5, 0.4, 0)
+
+[node name="Cube" type="MeshInstance3D" parent="."]
+rotation = Vector3(0.25, 0.45, 0)
+mesh = SubResource("BoxMesh_test")
+`);
+  }
   const imported = await environment.execute({
     kind: 'import',
     projectPath: project.root,
@@ -69,6 +107,7 @@ try {
     });
     const buildBaseUrl = new URL(previewUrl);
     await requireHttp('preview HTML', buildBaseUrl);
+    await requireHttp('preview JS', new URL('index.js', buildBaseUrl));
     await requireHttp('preview WASM', new URL('index.wasm', buildBaseUrl), 'application/wasm');
     await requireHttp('preview PCK', new URL('index.pck', buildBaseUrl), 'application/octet-stream');
   } finally {
@@ -77,8 +116,10 @@ try {
 
   process.stdout.write(
     [
-      'Noobi Godot smoke passed',
+      'Arcove Godot smoke passed',
       'engine=' + status.tool.version,
+      'source=' + status.tool.source,
+      'scene=' + (test3d ? '3D' : 'starter'),
       'project=' + project.engine,
       'artifacts=' + exported.artifacts.length,
       'engine-branding=hidden',

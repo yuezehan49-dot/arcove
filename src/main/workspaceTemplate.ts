@@ -441,6 +441,7 @@ function engineContract(project: WorkspaceProject): string {
   if (project.engine === 'godot') {
     return [
       '- This is a **Godot 4 / GDScript** project. Treat project.godot, scenes/**/*.tscn, resources/**/*.tres, and scripts/**/*.gd as production source.',
+      '- For a 3D brief, build an actual Node3D world with a Camera3D, meshes, lighting and appropriate 3D collisions. Keep the HUD on a CanvasLayer.',
       '- Use Godot scene composition, input actions, physics, navigation, AnimationPlayer/AnimationTree, and resource loading instead of recreating an engine in browser JavaScript.',
       '- Keep imported image, audio, and self-contained GLB assets under public/assets/ so the Arcove host can attest and inventory them; reference them from Godot with res://public/assets/... paths.',
       '- Keep the Compatibility renderer and a single-threaded Web preset for the embedded Arcove preview. Advanced desktop-only rendering must have a native export acceptance check.',
@@ -459,9 +460,9 @@ function verificationChecklist(project: WorkspaceProject): string {
   if (project.engine === 'godot') {
     return [
       '1. parse changed GDScript and inspect scene/resource references;',
-      '2. run godot --headless --path . --editor --quit and reject any ERROR diagnostics;',
+      '2. Arcove runs import, scene checks and Web export using its configured or bundled editor. If the CLI is available in a writable role, run godot --headless --path . --editor --quit and reject any ERROR diagnostics;',
       '3. run a bounded headless scene smoke covering load, input/state transitions, progress, win/loss, and restart;',
-      '4. run godot --headless --path . --export-release Web build/web/index.html and verify the HTML, WASM, PCK, and JavaScript artifacts exist;',
+      '4. run godot --headless --path . --export-release Web build/web/index.html when available in a writable role, otherwise leave export pending for the host. Verify the HTML, WASM, PCK, and JavaScript artifacts exist after export;',
       '5. load the exported Web build through the Arcove preview and check engine/console errors.',
     ].join('\n');
   }
@@ -1109,6 +1110,7 @@ function managedRuntimePolicy(targetFrameRate: ProjectRecord['targetFrameRate'])
 
 ### Experience playtest acceptance
 
+- Start with action "launch" and id "launch-ready". IDs "launch", "success" and "post-action-settle" are reserved. Every start/move/primary/restart step requires a screen-change with baselineStepId equal to the immediately preceding step ID. Use two separate pause steps for pause and resume. Observe canvas content with pixel checks, not DOM text.
 - Maintain \`.arcove/playtest.json\` at schemaVersion 1 as the executable shortest player journey. It must map real production inputs for start, move, primary, pause, and restart, then cover progress, representative failure or invalid feedback, a terminal state, and restart to a fresh playable state.
 - Use only bounded key, pointer, look, drag, and wait inputs; safe canvas-not-blank, screen-change, text-visible, and element-visible observations; and project-relative entrypoint/evidence paths. Use look for camera motion and drag for card, inventory, map, aiming, or touch-like gestures. Never place executable JavaScript, shell commands, URLs, absolute paths, or secrets in this contract.
 - \`artifacts/playtest/\` is host-owned immutable evidence. Agents must not create or edit its report or captures. When a report exists, inspect its per-step status, console/runtime errors, timings, and referenced screenshots; failed, stale, blank, missing, or implausibly unchanged evidence requires repair. If artifacts are absent before the host gate runs, describe the host playtest as pending rather than fabricating a pass.

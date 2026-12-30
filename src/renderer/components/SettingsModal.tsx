@@ -2,6 +2,7 @@ import {
   Boxes,
   Cable,
   CheckCircle2,
+  ChevronDown,
   Cpu,
   ExternalLink,
   FileCode2,
@@ -16,10 +17,11 @@ import {
   RefreshCw,
   Save,
   Settings2,
+  SlidersHorizontal,
   SquareTerminal,
   SunMoon,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type {
   AppSettings,
@@ -69,19 +71,26 @@ interface SettingsModalProps {
   onRuntime: (runtime: RuntimeStatus) => void;
 }
 
-const SECTIONS = [
+const PRIMARY_SECTIONS = [
   { id: 'llm', label: 'LLM Provider', detail: 'API Key 与模型', icon: Network },
-  { id: 'account', label: 'Codex 账户', detail: '登录与运行时', icon: KeyRound },
   { id: 'agent', label: 'Agent 内核', detail: 'Codex 或自研 API', icon: SquareTerminal },
-  { id: 'environment', label: '环境管理', detail: 'Node、Codex、Godot', icon: Cpu },
   { id: 'media', label: '媒体 API', detail: '图像、音频、3D', icon: Boxes },
-  { id: 'defaults', label: '项目默认值', detail: '目录、模型、推理', icon: Settings2 },
+  { id: 'account', label: 'Codex 账户', detail: '登录与运行时', icon: KeyRound },
   { id: 'noobi', label: '弧岛伙伴', detail: '伙伴形象与场景', icon: Palette },
+  { id: 'appearance', label: '外观', detail: '深色与浅色', icon: SunMoon },
+  { id: 'defaults', label: '项目默认值', detail: '目录、模型、推理', icon: Settings2 },
+] as const;
+
+const ADVANCED_SECTIONS = [
+  { id: 'environment', label: '环境管理', detail: 'Node、Codex、Godot', icon: Cpu },
   { id: 'skills', label: 'Skills', detail: 'Agent 专业能力', icon: FileCode2 },
   { id: 'mcp', label: 'MCP Servers', detail: '工具与数据连接', icon: Cable },
   { id: 'prompts', label: '提示词', detail: '分角色模板', icon: FileText },
-  { id: 'appearance', label: '外观', detail: '深色与浅色', icon: SunMoon },
 ] as const;
+
+const ADVANCED_SECTION_IDS = new Set<SettingsSection>(
+  ADVANCED_SECTIONS.map((item) => item.id),
+);
 
 export function SettingsModal({
   value,
@@ -93,6 +102,11 @@ export function SettingsModal({
   onRuntime,
 }: SettingsModalProps) {
   const [section, setSection] = useState<SettingsSection>(initialSection);
+  const [advancedOpen, setAdvancedOpen] = useState<boolean>(() => ADVANCED_SECTION_IDS.has(initialSection));
+  const advancedGroup = useRef<HTMLDivElement>(null);
+  const [crewDrawerOpen, setCrewDrawerOpen] = useState<boolean>(
+    () => (value.defaultNoobiStageMode ?? DEFAULT_NOOBI_STAGE_MODE) === 'crew',
+  );
   const [draft, setDraft] = useState(value);
   const savedRuntime = project?.agentRuntime ?? value.defaultAgentRuntime;
   const [choice, setChoice] = useState(savedRuntime);
@@ -108,6 +122,9 @@ export function SettingsModal({
 
   useEffect(() => setDraft(value), [value]);
   useEffect(() => setChoice(savedRuntime), [project?.id, savedRuntime]);
+  useEffect(() => {
+    if (advancedOpen) advancedGroup.current?.scrollIntoView({ block: 'nearest' });
+  }, [advancedOpen]);
 
   const selectedModel = useMemo(
     () => modelOptionFor(draft.defaultModel ?? '', runtime.models),
@@ -209,6 +226,7 @@ export function SettingsModal({
 
   function selectSection(next: SettingsSection) {
     if (next === section || promptBusy || !confirmPromptDiscard()) return;
+    if (ADVANCED_SECTION_IDS.has(next)) setAdvancedOpen(true);
     setPromptDirty(false);
     setSection(next);
     setMessage('');
@@ -243,26 +261,65 @@ export function SettingsModal({
       }
     >
       <div className="settings-layout">
-        <nav className="settings-nav" aria-label="设置分类" style={{ overflow: 'auto' }}>
-          {SECTIONS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                type="button"
-                key={item.id}
-                className={section === item.id ? 'is-active' : ''}
-                aria-current={section === item.id ? 'page' : undefined}
-                disabled={promptBusy}
-                onClick={() => selectSection(item.id)}
-              >
-                <Icon size={16} />
-                <span>
-                  <strong>{item.label}</strong>
-                  <small>{item.detail}</small>
-                </span>
-              </button>
-            );
-          })}
+        <nav className="settings-nav" aria-label="设置分类">
+          <div className="settings-nav-group">
+            <span className="settings-nav-group-label">常用配置</span>
+            {PRIMARY_SECTIONS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  type="button"
+                  key={item.id}
+                  className={section === item.id ? 'is-active' : ''}
+                  aria-current={section === item.id ? 'page' : undefined}
+                  disabled={promptBusy}
+                  onClick={() => selectSection(item.id)}
+                >
+                  <Icon size={15} />
+                  <span>
+                    <strong>{item.label}</strong>
+                    <small>{item.detail}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className={`settings-nav-drawer${advancedOpen ? ' is-open' : ''}`} ref={advancedGroup}>
+            <button
+              type="button"
+              className={`settings-drawer-toggle${ADVANCED_SECTION_IDS.has(section) ? ' has-active' : ''}`}
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen((current) => !current)}
+            >
+              <SlidersHorizontal size={14} />
+              <span>高级与扩展</span>
+              <ChevronDown size={14} className={advancedOpen ? 'is-open' : ''} />
+            </button>
+            {advancedOpen ? (
+              <div className="settings-drawer-items">
+                {ADVANCED_SECTIONS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      className={section === item.id ? 'is-active' : ''}
+                      aria-current={section === item.id ? 'page' : undefined}
+                      disabled={promptBusy}
+                      onClick={() => selectSection(item.id)}
+                    >
+                      <Icon size={15} />
+                      <span>
+                        <strong>{item.label}</strong>
+                        <small>{item.detail}</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
         </nav>
 
         <div className="settings-page">
@@ -455,37 +512,47 @@ export function SettingsModal({
                 <header className="noobi-mode-panel-heading">
                   <div>
                     <small>MULTIPLAYER / OPTIONAL</small>
-                    <strong>需要时，再组建多人编队</strong>
-                    <p>先配置 2–4 位伙伴的岗位，再在最下方选择一个多人舞台。</p>
+                    <strong>多人协作编队{noobiStageMode === 'crew' ? ' · 当前默认' : ''}</strong>
+                    <p>配置 2–4 位伙伴岗位并选择多人舞台，即可在预览中观察团队分工。</p>
                   </div>
-                  <span className="noobi-mode-state">
-                    {noobiStageMode === 'crew' ? '当前默认' : '可选模式'}
-                  </span>
+                  <button
+                    type="button"
+                    className="noobi-drawer-trigger"
+                    aria-expanded={crewDrawerOpen}
+                    aria-controls="crew-settings"
+                    onClick={() => setCrewDrawerOpen((current) => !current)}
+                  >
+                    <span>{crewDrawerOpen ? '收起编队' : '展开编队'}</span>
+                    <ChevronDown size={14} className={crewDrawerOpen ? 'is-open' : ''} />
+                  </button>
                 </header>
 
-                <NoobiCrewPicker
-                  value={draft.defaultNoobiCrew ?? DEFAULT_NOOBI_CREW}
-                  busy={busy}
-                  onChange={(defaultNoobiCrew) => {
-                    setDraft((current) => ({ ...current, defaultNoobiCrew }));
-                  }}
-                />
-                <NoobiScenePicker
-                  value={noobiStageMode === 'crew'
-                    ? draft.defaultNoobiSceneId ?? DEFAULT_NOOBI_SCENE_ID
-                    : null}
-                  busy={busy}
-                  onChange={(defaultNoobiSceneId) => {
-                    setDraft((current) => ({
-                      ...current,
-                      defaultNoobiSceneId,
-                      defaultNoobiStageMode: 'crew',
-                    }));
-                  }}
-                />
-                <p className="noobi-pack-settings-note">
-                  选择多人舞台即可启用编队。共创空间站显示你的编队，星河巡航由固定的四位伙伴出演。
-                </p>
+                <div id="crew-settings" className="noobi-drawer-content" hidden={!crewDrawerOpen}>
+                  <NoobiCrewPicker
+                    value={draft.defaultNoobiCrew ?? DEFAULT_NOOBI_CREW}
+                    busy={busy}
+                    onChange={(defaultNoobiCrew) => {
+                      setDraft((current) => ({ ...current, defaultNoobiCrew }));
+                    }}
+                  />
+                  <NoobiScenePicker
+                    value={noobiStageMode === 'crew'
+                      ? draft.defaultNoobiSceneId ?? DEFAULT_NOOBI_SCENE_ID
+                      : null}
+                    busy={busy}
+                    onChange={(defaultNoobiSceneId) => {
+                      setCrewDrawerOpen(true);
+                      setDraft((current) => ({
+                        ...current,
+                        defaultNoobiSceneId,
+                        defaultNoobiStageMode: 'crew',
+                      }));
+                    }}
+                  />
+                  <p className="noobi-pack-settings-note">
+                    选择多人舞台即可启用编队。共创空间站显示你的编队，星河巡航由固定的四位伙伴出演。
+                  </p>
+                </div>
               </section>
             </section>
           ) : null}

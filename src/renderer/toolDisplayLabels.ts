@@ -47,8 +47,10 @@ export function formatToolDisplayLabel(rawToolName: string | null | undefined): 
  */
 export function formatEventTitleForDisplay(title: string): string {
   if (!title) return title;
-  return title.replace(
-    /\b([a-z0-9]+_(?:image_generate|audio_generate|model3d_generate|audio_synthesize|asset_plan|asset_register|asset_list)|fs_read|fs_write|fs_list|fs_patch)\b/giu,
-    (match) => formatToolDisplayLabel(match),
-  );
+  return title
+    .replace(
+      /\b([a-z0-9]+_(?:image_generate|audio_generate|model3d_generate|audio_synthesize|asset_plan|asset_register|asset_list)|fs_read|fs_write|fs_list|fs_patch)\b/giu,
+      (match) => formatToolDisplayLabel(match),
+    )
+    .replace(/^(素材工具|工具)(?:\s*·\s*|\s+)(?=\S)/u, '$1 · ');
 }
