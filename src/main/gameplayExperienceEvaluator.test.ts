@@ -985,9 +985,9 @@ async function temporaryRoot(): Promise<string> {
 }
 
 async function writeManifest(root: string): Promise<void> {
-  await mkdir(join(root, '.noobi'), { recursive: true });
+  await mkdir(join(root, '.arcove'), { recursive: true });
   await mkdir(join(root, 'dist'), { recursive: true });
-  await writeFile(join(root, '.noobi/playtest.json'), `${JSON.stringify(validManifest(), null, 2)}\n`);
+  await writeFile(join(root, '.arcove/playtest.json'), `${JSON.stringify(validManifest(), null, 2)}\n`);
   await writeFile(join(root, 'dist/index.html'), '<!doctype html><canvas></canvas>');
 }
 

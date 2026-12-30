@@ -371,17 +371,28 @@ export function parseLoopbackPreviewUrl(value: string): URL {
 
 export async function readGameplayPlaytestManifest(projectRoot: string): Promise<GameplayPlaytestManifest> {
   const root = await resolveSafeProjectRoot(projectRoot);
-  const path = join(root, '.noobi', 'playtest.json');
-  const text = await readBoundedNoFollowFile(path, 256 * 1024, root).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') throw new Error('缺少 .noobi/playtest.json 自动试玩配置');
-    if (error.message.startsWith('试玩配置')) throw error;
-    throw new Error(`无法安全读取 .noobi/playtest.json${error.code ? ` (${error.code})` : ''}`);
-  });
+  const primaryPath = join(root, '.arcove', 'playtest.json');
+  const legacyPath = join(root, '.noobi', 'playtest.json');
+  const text = await readBoundedNoFollowFile(primaryPath, 256 * 1024, root).catch(
+    async (primaryError: NodeJS.ErrnoException) => {
+      if (primaryError.code === 'ENOENT') {
+        return readBoundedNoFollowFile(legacyPath, 256 * 1024, root).catch(
+          (legacyError: NodeJS.ErrnoException) => {
+            if (legacyError.code === 'ENOENT') throw new Error('缺少 .arcove/playtest.json 自动试玩配置');
+            if (legacyError.message.startsWith('试玩配置')) throw legacyError;
+            throw new Error(`无法安全读取 .arcove/playtest.json${legacyError.code ? ` (${legacyError.code})` : ''}`);
+          },
+        );
+      }
+      if (primaryError.message.startsWith('试玩配置')) throw primaryError;
+      throw new Error(`无法安全读取 .arcove/playtest.json${primaryError.code ? ` (${primaryError.code})` : ''}`);
+    },
+  );
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error('.noobi/playtest.json 不是有效 UTF-8 JSON');
+    throw new Error('.arcove/playtest.json 不是有效 UTF-8 JSON');
   }
   const manifest = parseGameplayPlaytestManifest(value);
   await validateManifestAgainstWorkspace(root, manifest);
@@ -1067,7 +1078,7 @@ function hiddenPlaytestWindowOptions(): BrowserWindowConstructorOptions {
       backgroundThrottling: false,
       offscreen: true,
       spellcheck: false,
-      partition: `noobi-playtest-${randomUUID()}`,
+      partition: `arcove-playtest-${randomUUID()}`,
     },
   };
 }
@@ -2223,7 +2234,7 @@ async function safeWriteProjectFile(
   }
   const temporary = join(
     dirname(target),
-    `.${basename(target)}.noobi-${randomUUID()}.tmp`,
+    `.${basename(target)}.arcove-${randomUUID()}.tmp`,
   );
   const flags = constants.O_WRONLY
     | constants.O_CREAT

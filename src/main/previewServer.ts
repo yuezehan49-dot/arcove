@@ -2,6 +2,7 @@ import { constants } from 'node:fs';
 import { lstat, open, realpath, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 
 const LOOPBACK_HOST = '127.0.0.1';
 const MAX_REQUEST_URL_BYTES = 16 * 1024;
@@ -269,6 +270,11 @@ async function handleRequest(
   }
 
   const { target, size, handle } = opened;
+  // A renderer reload can close the response while the file is still opening.
+  if (response.destroyed || response.writableEnded) {
+    await handle.close();
+    return;
+  }
 
   if (selected.hideGodotSplash && relativePath === 'index.html') {
     if (size > MAX_HTML_TRANSFORM_BYTES) {
@@ -276,8 +282,7 @@ async function handleRequest(
       sendError(response, 500, 'Preview HTML is too large');
       return;
     }
-    const source = await handle.readFile('utf8');
-    await handle.close();
+    const source = await handle.readFile('utf8').finally(() => handle.close());
     const body = Buffer.from(hideGodotBrandingInHtml(source), 'utf8');
     response.statusCode = 200;
     response.setHeader('Accept-Ranges', 'none');
@@ -317,20 +322,7 @@ async function handleRequest(
     return;
   }
 
-  await new Promise<void>((resolvePromise) => {
-    const stream = handle.createReadStream({ autoClose: true, start, end });
-    stream.once('error', () => {
-      if (!response.headersSent) sendError(response, 500, 'Unable to read preview asset');
-      else response.destroy();
-      resolvePromise();
-    });
-    response.once('close', () => {
-      stream.destroy();
-      resolvePromise();
-    });
-    response.once('finish', resolvePromise);
-    stream.pipe(response);
-  });
+  await pipeline(handle.createReadStream({ start, end }), response);
 }
 
 interface SelectedContentRoot {
@@ -426,14 +418,17 @@ export function hideGodotBrandingInHtml(source: string): string {
     .replace(/<link\b(?=[^>]*\bid=["']-gd-engine-icon["'])[^>]*>\s*/iu, '')
     .replace(/<link\b(?=[^>]*\brel=["']apple-touch-icon["'])[^>]*\/?>\s*/iu, '');
 
-  if (withoutStaticBranding.includes('id="noobi-godot-branding-guard"')) {
+  if (
+    withoutStaticBranding.includes('id="arcove-godot-branding-guard"')
+    || withoutStaticBranding.includes('id="noobi-godot-branding-guard"')
+  ) {
     return withoutStaticBranding;
   }
 
   // Godot's Web runtime injects its default favicon after the document has
   // loaded, even when html/export_icon=false. Remove icon links synchronously
   // at the next mutation microtask so the engine logo never reaches a paint.
-  const guard = `<script id="noobi-godot-branding-guard">(()=>{const i=e=>e instanceof HTMLLinkElement&&e.rel.split(/\\s+/).includes('icon');const p=()=>document.querySelectorAll('link[rel~="icon"]').forEach(e=>e.remove());p();new MutationObserver(r=>{for(const m of r)for(const e of m.addedNodes)i(e)&&e.remove();}).observe(document.documentElement,{childList:true,subtree:true});})();</script>`;
+  const guard = `<script id="arcove-godot-branding-guard">(()=>{const i=e=>e instanceof HTMLLinkElement&&e.rel.split(/\\s+/).includes('icon');const p=()=>document.querySelectorAll('link[rel~="icon"]').forEach(e=>e.remove());p();new MutationObserver(r=>{for(const m of r)for(const e of m.addedNodes)i(e)&&e.remove();}).observe(document.documentElement,{childList:true,subtree:true});})();</script>`;
   return /<\/head>/iu.test(withoutStaticBranding)
     ? withoutStaticBranding.replace(/<\/head>/iu, `${guard}</head>`)
     : `${guard}${withoutStaticBranding}`;

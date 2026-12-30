@@ -25,6 +25,7 @@ function fixture() {
     requireApiKey: vi.fn((_id: string, _baseUrl: string) => secret),
   };
   const config = {
+    model: null as JsonValue,
     model_provider: null as JsonValue,
     model_providers: {} as Record<string, JsonValue>,
   };
@@ -32,6 +33,7 @@ function fixture() {
     readConfig: vi.fn(async () => structuredClone(config)),
     writeConfigValue: vi.fn(async (path: string, value: JsonValue) => {
       if (path === 'model_provider') config.model_provider = value;
+      else if (path === 'model') config.model = value;
       else if (path === 'model_providers.noobi_api') {
         if (value === null) delete config.model_providers.noobi_api;
         else config.model_providers.noobi_api = value;
@@ -62,12 +64,12 @@ async function upstream(server: Server) {
   return `http://127.0.0.1:${address.port}/v1`;
 }
 
-function send(url: string, models = false) {
+function send(url: string, models = false, model = 'example-1') {
   const headers = { Authorization: `Bearer ${process.env.NOOBI_LLM_PROXY_TOKEN}` };
   if (models) return fetch(`${url}/models`, { headers });
   return fetch(`${url}/responses`, {
     method: 'POST', headers,
-    body: JSON.stringify({ model: 'codex-default', input: 'hi', stream: true }),
+    body: JSON.stringify({ model, input: 'hi', stream: true }),
   });
 }
 
@@ -80,6 +82,7 @@ describe('ModelProxyBootstrap', () => {
         name: provider.name, base_url: url, wire_api: 'responses', env_key: 'NOOBI_LLM_PROXY_TOKEN',
       }],
       ['model_provider', 'noobi_api'],
+      ['model', provider.model],
     ]);
     expect(process.env.NOOBI_LLM_PROXY_TOKEN).toBeTruthy();
     expect(process.env.NOOBI_LLM_PROXY_TOKEN).not.toBe(secret);
@@ -95,16 +98,20 @@ describe('ModelProxyBootstrap', () => {
     await expect(send(url)).rejects.toThrow();
   });
 
-  it('stops the old proxy, reconfigures the new one and removes both settings on disable', async () => {
+  it('switches the provider default and restores the original Codex model on disable', async () => {
     const { start, provider, bootstrap, runtime, config } = fixture();
+    config.model = 'previous-codex-model';
     const first = await start();
+    expect(config.model).toBe(provider.model);
     provider.model = 'second';
     const second = await start();
     expect(bootstrap.status).toMatchObject({ model: 'second' });
+    expect(config.model).toBe('second');
     expect(config.model_providers.noobi_api).toMatchObject({ base_url: second });
     if (first !== second) await expect(send(first)).rejects.toThrow();
     provider.enabled = false;
     await bootstrap.startFromSettings();
+    expect(config.model).toBe('previous-codex-model');
     expect(runtime.writeConfigValue.mock.calls.slice(-2)).toEqual([
       ['model_provider', null], ['model_providers.noobi_api', null],
     ]);
@@ -124,9 +131,10 @@ describe('ModelProxyBootstrap', () => {
     await bootstrap.startFromSettings();
     expect(runtime.writeConfigValue).not.toHaveBeenCalled();
     config.model_provider = 'noobi_api';
+    config.model = 'stale-provider-model';
     config.model_providers.noobi_api = {};
     await bootstrap.startFromSettings();
-    expect(config).toEqual({ model_provider: null, model_providers: { other: { name: 'other' } } });
+    expect(config).toEqual({ model: null, model_provider: null, model_providers: { other: { name: 'other' } } });
   });
 
   it('drops cached ChatGPT threads when enabling a provider after startup', async () => {
@@ -156,7 +164,7 @@ describe('ModelProxyBootstrap', () => {
     expect(bootstrap.status.state).toBe('running');
   });
 
-  it('resolves rotated credentials per request, forces the selected model and forwards SSE', async () => {
+  it('forwards both the default and per-project model with rotated credentials and SSE', async () => {
     const { provider, settings, start } = fixture();
     const requests: Array<{ auth: string | undefined; model: string }> = [];
     provider.baseUrl = await upstream(createServer(async (req, res) => {
@@ -170,10 +178,10 @@ describe('ModelProxyBootstrap', () => {
     const response = await send(url);
     expect(await response.text()).toContain('response.completed');
     settings.requireApiKey.mockReturnValue('rotated');
-    expect(await (await send(url)).text()).toContain('OK');
+    expect(await (await send(url, false, 'vendor/new-model')).text()).toContain('OK');
     expect(requests).toEqual([
       { auth: `Bearer ${secret}`, model: provider.model },
-      { auth: 'Bearer rotated', model: provider.model },
+      { auth: 'Bearer rotated', model: 'vendor/new-model' },
     ]);
     expect(settings.requireApiKey).toHaveBeenCalledWith(provider.id, provider.baseUrl);
   });
@@ -222,6 +230,18 @@ describe('ModelProxyBootstrap', () => {
     const { bootstrap, config } = fixture();
     await Promise.all([bootstrap.startFromSettings(), bootstrap.startFromSettings(), bootstrap.stop()]);
     expect(bootstrap.status).toEqual({ state: 'stopped' });
-    expect(config).toEqual({ model_provider: null, model_providers: {} });
+    expect(config).toEqual({ model: null, model_provider: null, model_providers: {} });
+  });
+
+  it('restores the catalog and removes the proxy if writing the provider model fails', async () => {
+    const { runtime, config, bootstrap } = fixture();
+    config.model = 'original';
+    const apply = runtime.writeConfigValue.getMockImplementation()!;
+    runtime.writeConfigValue.mockImplementationOnce(apply).mockImplementationOnce(apply)
+      .mockRejectedValueOnce(new Error(secret));
+    await expect(bootstrap.startFromSettings()).rejects.toThrow(/Codex/);
+    expect(config).toEqual({ model: 'original', model_provider: null, model_providers: {} });
+    expect(bootstrap.account).toBeNull();
+    expect(JSON.stringify(bootstrap.status)).not.toContain(secret);
   });
 });

@@ -693,3 +693,60 @@ export interface RuntimeStatus {
 export interface NoobiApi {
   saveProjectAgentRuntime(projectId: string, agentRuntime: AgentRuntimeKind): Promise<ProjectRecord>;
 }
+
+export interface LlmModelQuery {
+  id?: string;
+  /** Omit only when using the stored endpoint and its bound credential. */
+  baseUrl?: string;
+  /** Write-only, for testing a draft before saving. */
+  apiKey?: string;
+}
+
+export interface LlmModelList {
+  models: string[];
+  latencyMs: number;
+}
+
+export interface RuntimeStatus {
+  apiProviderId?: string;
+}
+
+export interface ProjectRecord {
+  /** Legacy models belong to the Codex catalog, never to an arbitrary gateway. */
+  modelProviderId?: string | null;
+  /** Scoped to the same source as the project model. Null follows the default. */
+  modelEffort?: string | null;
+}
+
+export function projectModelFor(project: ProjectRecord, providerId?: string): string | null {
+  return (project.modelProviderId ?? null) === (providerId ?? null) ? project.model : null;
+}
+
+export function projectEffortFor(project: ProjectRecord, providerId?: string): string | null {
+  return (project.modelProviderId ?? null) === (providerId ?? null) ? project.modelEffort ?? null : null;
+}
+
+export function isReasoningEffort(value: unknown): value is string {
+  return typeof value === 'string' && ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].includes(value);
+}
+
+export interface NoobiApi {
+  queryLlmModels(input: LlmModelQuery): Promise<LlmModelList>;
+  /** Null identifies a project using the Codex account. */
+  saveProjectModel(projectId: string, providerId: string | null, model: string | null, effort?: string | null): Promise<ProjectRecord>;
+}
+
+export interface CreateProjectInput {
+  /** Matches the provider the user was viewing when selecting a model. */
+  modelProviderId?: string | null;
+  modelEffort?: string | null;
+}
+
+export interface ProjectStoreCreateInput {
+  modelProviderId?: string | null;
+  modelEffort?: string | null;
+}
+
+export interface RuntimeStatus {
+  apiProviderUpdatedAt?: string;
+}

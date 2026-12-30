@@ -1,6 +1,6 @@
 {
   "name": "noobi-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Arcove is a desktop studio for building and playtesting Web and Godot games with Codex or a direct API runtime.",
@@ -41,6 +41,7 @@
     "protocol:generate": "tsx scripts/generate-codex-protocol.ts",
     "smoke:codex": "tsx scripts/codex-smoke.ts",
     "smoke:provider-proxy": "tsx scripts/provider-proxy-smoke.ts",
+    "smoke:models": "npm run build:renderer && npm run build:main && node scripts/model-catalog-smoke.cjs",
     "smoke:harness": "tsx scripts/harness-smoke.ts",
     "smoke:media": "tsx scripts/media-smoke.ts",
     "smoke:image": "tsx scripts/image-smoke.ts",

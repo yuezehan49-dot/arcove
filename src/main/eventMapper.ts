@@ -195,7 +195,7 @@ function inferCommandStage(command: string, fallback: PipelineStage): PipelineSt
     || /godot[^\n]*(?:--headless|--editor-pid)/u.test(normalized)) {
     return 'verify';
   }
-  if (/\b(?:imagegen|image_generation|generate[_ -]?(?:image|audio|music|model)|noobi_(?:image|audio|music|model3d)|blender)\b/u.test(normalized)) {
+  if (/\b(?:imagegen|image_generation|generate[_ -]?(?:image|audio|music|model)|arcove_(?:image|audio|music|model3d)|blender)\b/u.test(normalized)) {
     return 'assets';
   }
   if (/\b(?:npm|pnpm|yarn)\s+(?:install|init)\b/u.test(normalized)
@@ -267,12 +267,14 @@ function describeItem(
         title: '修改文件',
         message: describe(item.changes ?? item),
       };
-    case 'mcpToolCall':
+    case 'mcpToolCall': {
+      const toolLabel = friendlyToolLabel(cleanToolName(readString(item.tool)));
       return {
         kind: 'tool',
-        title: `工具 ${readString(item.tool) ?? ''}`.trim(),
+        title: toolLabel ? `工具 · ${toolLabel}` : '工具',
         message: describe(item.arguments ?? item.result ?? item),
       };
+    }
     case 'imageGeneration': {
       const status = readString(item.status) ?? 'unknown';
       const prompt = readString(item.revisedPrompt);
@@ -289,12 +291,14 @@ function describeItem(
         message: details.join('\n'),
       };
     }
-    case 'dynamicToolCall':
+    case 'dynamicToolCall': {
+      const toolLabel = friendlyToolLabel(cleanToolName(readString(item.tool)));
       return {
         kind: item.status === 'failed' || item.success === false ? 'error' : 'tool',
-        title: `素材工具 ${cleanToolName(readString(item.tool))}`.trim(),
+        title: toolLabel ? `素材工具 · ${toolLabel}` : '素材工具',
         message: `状态：${readString(item.status) ?? 'unknown'}${typeof item.success === 'boolean' ? `\n结果：${item.success ? '成功' : '失败'}` : ''}`,
       };
+    }
     case 'plan':
       return { kind: 'plan', title: '计划', message: describe(item) };
     default:
@@ -325,6 +329,26 @@ function describe(value: unknown): string {
 
 function clip(value: string, maxLength = 24_000): string {
   return value.length > maxLength ? `${value.slice(0, maxLength)}\n…（已截断）` : value;
+}
+
+const FRIENDLY_TOOL_LABELS: Readonly<Record<string, string>> = {
+  arcove_image_generate: '生成图片',
+  arcove_audio_generate: '生成音频',
+  arcove_model3d_generate: '生成 3D 模型',
+  arcove_audio_synthesize: '合成程序音效',
+  arcove_asset_plan: '规划素材工单',
+  arcove_asset_register: '登记项目素材',
+  arcove_asset_list: '查询项目素材',
+  fs_read: '读取文件',
+  fs_write: '写入文件',
+  fs_list: '浏览目录',
+  fs_patch: '修改文件片段',
+  shell: '执行命令',
+};
+
+function friendlyToolLabel(cleanedToolName: string): string {
+  if (!cleanedToolName) return '';
+  return FRIENDLY_TOOL_LABELS[cleanedToolName] ?? cleanedToolName;
 }
 
 function cleanToolName(value: string | null): string {

@@ -21,6 +21,7 @@ export class ModelProxyBootstrap {
   #listener?: Server;
   #status: ModelProxyStatus = { state: 'stopped' };
   #initialized = false;
+  #previousModel: string | null = null;
   #tail = Promise.resolve();
 
   constructor(settings: Settings, runtime: Runtime) {
@@ -52,6 +53,10 @@ export class ModelProxyBootstrap {
           return this.status;
         }
         this.#key(provider);
+        const config = await this.#runtime.readConfig();
+        if (config.model_provider !== PROVIDER) {
+          this.#previousModel = typeof config.model === 'string' ? config.model : null;
+        }
         const port = await this.#listen(provider);
         await this.#runtime.writeConfigValue(PROVIDER_PATH, {
           name: provider.name,
@@ -60,6 +65,7 @@ export class ModelProxyBootstrap {
           env_key: ENV_KEY,
         });
         await this.#runtime.writeConfigValue('model_provider', PROVIDER);
+        await this.#runtime.writeConfigValue('model', provider.model);
         this.#status = { state: 'running', port, providerId: provider.id, baseUrl: provider.baseUrl, model: provider.model };
         await this.#reloadRuntime();
         return this.status;
@@ -100,7 +106,11 @@ export class ModelProxyBootstrap {
   async #clearConfig(): Promise<boolean> {
     const config = await this.#runtime.readConfig();
     const selected = config.model_provider === PROVIDER;
-    if (selected) await this.#runtime.writeConfigValue('model_provider', null);
+    if (selected) {
+      await this.#runtime.writeConfigValue('model', this.#previousModel);
+      await this.#runtime.writeConfigValue('model_provider', null);
+      this.#previousModel = null;
+    }
     const providers = config.model_providers;
     if (providers && typeof providers === 'object' && Object.hasOwn(providers, PROVIDER)) {
       await this.#runtime.writeConfigValue(PROVIDER_PATH, null);
@@ -124,7 +134,8 @@ export class ModelProxyBootstrap {
     await this.#proxy.start({
       localToken,
       targetBaseUrl: provider.baseUrl,
-      model: provider.model,
+      // Codex uses the configured default unless a project sends its own ID.
+      // A translator-level override would silently discard that selection.
       // Resolve synchronously before returning a Promise. The frozen /models handler
       // otherwise converts a rejected Promise to an unauthenticated upstream call.
       getApiKey: () => Promise.resolve(this.#key(provider)),

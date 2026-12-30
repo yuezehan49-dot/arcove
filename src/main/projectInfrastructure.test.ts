@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -87,7 +87,7 @@ describe('project infrastructure', () => {
       parentDirectory: workspace,
       model: null,
     });
-    const metadataPath = join(project.root, '.noobi/project.json');
+    const metadataPath = join(project.root, '.arcove/project.json');
     const metadata = JSON.parse(await readFile(metadataPath, 'utf8')) as Record<string, unknown>;
     await writeFile(metadataPath, `${JSON.stringify({ ...metadata, id: 'different-project' }, null, 2)}\n`);
 
@@ -452,12 +452,12 @@ describe('project infrastructure', () => {
       'boot_splash/show_image=false',
     );
     await expect(readFile(join(project.root, 'project.godot'), 'utf8')).resolves.toContain(
-      'config/icon="res://resources/noobi-runtime-icon.svg"',
+      'config/icon="res://resources/arcove-runtime-icon.svg"',
     );
     await expect(readFile(join(project.root, 'project.godot'), 'utf8')).resolves.toContain(
-      'boot_splash/image="res://resources/noobi-runtime-icon.svg"',
+      'boot_splash/image="res://resources/arcove-runtime-icon.svg"',
     );
-    await expect(readFile(join(project.root, 'resources/noobi-runtime-icon.svg'), 'utf8')).resolves.toContain(
+    await expect(readFile(join(project.root, 'resources/arcove-runtime-icon.svg'), 'utf8')).resolves.toContain(
       '<svg',
     );
     await expect(readFile(join(project.root, 'scenes/main.tscn'), 'utf8')).resolves.toContain(
@@ -572,9 +572,9 @@ describe('project infrastructure', () => {
       expect(hiddenHtml).not.toContain('index.png');
       expect(hiddenHtml).not.toContain('-gd-engine-icon');
       expect(hiddenHtml).not.toContain('apple-touch-icon');
-      expect(hiddenHtml).toContain('id="noobi-godot-branding-guard"');
+      expect(hiddenHtml).toContain('id="arcove-godot-branding-guard"');
       expect(hiddenHtml).toContain('MutationObserver');
-      expect(hiddenHtml.match(/noobi-godot-branding-guard/gu)).toHaveLength(1);
+      expect(hiddenHtml.match(/arcove-godot-branding-guard/gu)).toHaveLength(1);
       const hiddenHead = await fetch(hiddenUrl, { method: 'HEAD' });
       expect(Number(hiddenHead.headers.get('content-length'))).toBe(Buffer.byteLength(hiddenHtml));
       expect((await fetch(new URL('favicon.ico', hiddenUrl))).status).toBe(204);
@@ -589,6 +589,49 @@ describe('project infrastructure', () => {
     } finally {
       await preview.stopAll();
     }
+  });
+
+  it('opens, inspects, relocates, and upgrades legacy .noobi workspaces while writing new metadata to .arcove', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'arcove-legacy-compat-'));
+    roots.push(root);
+    const storageFile = join(root, 'data/projects.json');
+    const gamesDir = join(root, 'games');
+    const store = new ProjectStore(storageFile, gamesDir);
+    const project = await store.create({
+      name: 'Legacy Island',
+      idea: 'Test backward compatibility for .noobi projects.',
+      parentDirectory: gamesDir,
+      model: null,
+    });
+
+    // Convert workspace on disk back into a pre-Arcove `.noobi` layout.
+    await rename(join(project.root, '.arcove'), join(project.root, '.noobi'));
+    await rename(
+      join(project.root, '.codex/skills/arcove-game-builder'),
+      join(project.root, '.codex/skills/noobi-game-builder'),
+    );
+
+    // 1. File tree aliases `.noobi` -> `.arcove` and hides legacy skill directory name.
+    const treeBeforeSync = await store.listProjectFiles(project.id);
+    const serializedTreeBefore = JSON.stringify(treeBeforeSync);
+    expect(serializedTreeBefore).not.toMatch(/noobi/iu);
+    expect(serializedTreeBefore).toContain('".arcove/playtest.json"');
+    expect(serializedTreeBefore).toContain('".codex/skills/arcove-game-builder/SKILL.md"');
+
+    // 2. Reading `.arcove/playtest.json` falls back transparently to `.noobi/playtest.json`.
+    const playtestRead = await store.readProjectFile(project.id, '.arcove/playtest.json');
+    expect(playtestRead.relativePath).toBe('.arcove/playtest.json');
+    expect(JSON.parse(playtestRead.content)).toMatchObject({ schemaVersion: 1 });
+
+    // 3. Relocating a renamed folder still recognizes legacy `.noobi/project.json`.
+    const relocatedDir = `${project.root}-moved`;
+    await rename(project.root, relocatedDir);
+    const relocated = await store.relocate(project.id, relocatedDir);
+    expect(relocated.root).toBe(relocatedDir);
+
+    // 4. Deleting a legacy `.noobi` project still verifies workspace identity and succeeds.
+    await expect(store.delete(project.id)).resolves.toMatchObject({ id: project.id });
+    await expect(stat(relocatedDir)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('mirrors Vite public asset URLs while using the source fallback', async () => {

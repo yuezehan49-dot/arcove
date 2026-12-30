@@ -201,11 +201,11 @@ describe('generateAiProjectIcon', () => {
 });
 
 describe('project icon path safety', () => {
-  it('never follows a symlinked .noobi directory', async () => {
+  it('never follows a symlinked .arcove directory', async () => {
     const project = await fakeProject();
     const outside = await mkdtemp(join(tmpdir(), 'noobi-icon-outside-'));
     roots.push(outside);
-    await symlink(outside, join(project.root, '.noobi'));
+    await symlink(outside, join(project.root, '.arcove'));
 
     await expect(generateProceduralProjectIcon(project)).rejects.toThrow(/real directory/u);
     await expect(readFile(join(outside, 'icon.png'))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -216,7 +216,7 @@ describe('project icon path safety', () => {
     const outside = join(project.root, 'outside.png');
     const sentinel = Buffer.from('do-not-overwrite');
     await writeFile(outside, sentinel);
-    await mkdir(join(project.root, '.noobi'));
+    await mkdir(join(project.root, '.arcove'));
     await symlink(outside, join(project.root, PROJECT_ICON_RELATIVE_PATH));
 
     await generateProceduralProjectIcon(project);
@@ -225,13 +225,19 @@ describe('project icon path safety', () => {
     expect(await readProjectIconBytes(project)).not.toBeNull();
   });
 
-  it('refuses to read an icon symlink', async () => {
+  it('refuses to read an icon symlink and falls back to legacy .noobi/icon.png safely', async () => {
     const project = await fakeProject();
     const outside = join(project.root, 'outside.png');
-    await writeFile(outside, encodePngRgba(2, 2, new Uint8Array(16).fill(64)));
-    await mkdir(join(project.root, '.noobi'));
+    const validPng = encodePngRgba(2, 2, new Uint8Array(16).fill(64));
+    await writeFile(outside, validPng);
+    await mkdir(join(project.root, '.arcove'));
     await symlink(outside, join(project.root, PROJECT_ICON_RELATIVE_PATH));
 
     expect(await readProjectIconBytes(project)).toBeNull();
+
+    await rm(join(project.root, '.arcove'), { recursive: true, force: true });
+    await mkdir(join(project.root, '.noobi'));
+    await writeFile(join(project.root, '.noobi', 'icon.png'), validPng);
+    expect(await readProjectIconBytes(project)).toEqual(validPng);
   });
 });

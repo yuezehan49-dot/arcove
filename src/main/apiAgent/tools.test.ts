@@ -143,7 +143,7 @@ describe('apiAgent tools', () => {
 
     it('forwards media tools to the injected executor', async () => {
       const calls: string[] = [];
-      const result = await toolByName('noobi_image_generate').execute(
+      const result = await toolByName('arcove_image_generate').execute(
         JSON.stringify({ prompt: 'a sprite' }),
         context({
           mediaExecutor: async (tool, args) => {
@@ -153,24 +153,24 @@ describe('apiAgent tools', () => {
         }),
       );
       expect(result).toBe('public/assets/sprite.png');
-      expect(calls).toEqual(['noobi_image_generate:{"prompt":"a sprite"}']);
+      expect(calls).toEqual(['arcove_image_generate:{"prompt":"a sprite"}']);
     });
 
     it('reports a clear error when no media executor is configured', async () => {
-      const result = await toolByName('noobi_asset_list').execute('{}', context());
+      const result = await toolByName('arcove_asset_list').execute('{}', context());
       expect(result).toContain('not configured');
     });
 
     it('registers all 7 MEDIA_DYNAMIC_TOOLS with matching descriptions and non-empty inputSchemas', async () => {
       const registry = buildToolRegistry();
-      const mediaTools = registry.filter((tool) => tool.name.startsWith('noobi_'));
+      const mediaTools = registry.filter((tool) => tool.name.startsWith('arcove_'));
       const expectedSpecs = MEDIA_DYNAMIC_TOOLS.filter(
         (spec): spec is DynamicToolFunctionSpec => spec.type === 'function',
       );
 
       expect(mediaTools).toHaveLength(7);
       expect(mediaTools.map((tool) => tool.name)).toEqual(expectedSpecs.map((spec) => spec.name));
-      expect(mediaTools.map((tool) => tool.name)).toContain('noobi_asset_plan');
+      expect(mediaTools.map((tool) => tool.name)).toContain('arcove_asset_plan');
 
       for (const expected of expectedSpecs) {
         const registered = mediaTools.find((tool) => tool.name === expected.name)!;
@@ -181,14 +181,14 @@ describe('apiAgent tools', () => {
         expect(Object.keys(properties).length).toBeGreaterThan(0);
       }
 
-      const planResult = await toolByName('noobi_asset_plan').execute(
+      const planResult = await toolByName('arcove_asset_plan').execute(
         JSON.stringify({ name: 'hero', kind: 'image', prompt: 'pixel hero' }),
         context({
           mediaExecutor: async (tool, args) => JSON.stringify({ tool, planId: `plan_${String(args.name)}` }),
         }),
       );
       expect(JSON.parse(planResult)).toEqual({
-        tool: 'noobi_asset_plan',
+        tool: 'arcove_asset_plan',
         planId: 'plan_hero',
       });
     });

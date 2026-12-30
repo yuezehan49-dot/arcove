@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, webcrypto } from 'node:crypto';
 import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute } from 'node:path';
 import type { safeStorage } from 'electron';
 
-import type { LlmProviderSetting, SaveLlmProviderInput } from '../shared/contracts.js';
+import type { LlmModelList, LlmModelQuery, LlmProviderSetting, SaveLlmProviderInput } from '../shared/contracts.js';
 
 type SecretStorage = Pick<typeof safeStorage, 'isEncryptionAvailable' | 'encryptString' | 'decryptString'>
   & Partial<Pick<typeof safeStorage, 'getSelectedStorageBackend'>>;
@@ -15,6 +15,38 @@ const ENVELOPE = 'electron-safe-storage:v1:';
 
 // Only fixed, host-authored validation messages may cross the IPC boundary.
 export class LlmProviderError extends Error {}
+
+// Only the public wrapping key leaves the main process. The private key lives
+// for this app session, independently of safeStorage's persistent encryption.
+export class ProviderKeyChannel {
+  #pair?: Promise<webcrypto.CryptoKeyPair>;
+
+  async publicKey(): Promise<ArrayBuffer> {
+    this.#pair ??= webcrypto.subtle.generateKey({
+      name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256',
+    }, false, ['wrapKey', 'unwrapKey']);
+    return webcrypto.subtle.exportKey('spki', (await this.#pair).publicKey);
+  }
+
+  async open<T extends LlmModelQuery>(input: T & { keyEnvelope?: {
+    wrapped: ArrayBuffer; iv: Uint8Array; ciphertext: ArrayBuffer;
+  } }): Promise<T> {
+    if (!input || input.apiKey !== undefined) throw new LlmProviderError('无效的密钥传输请求。');
+    const { keyEnvelope, ...fields } = input;
+    if (!keyEnvelope) return fields as T;
+    try {
+      if (!this.#pair) throw new Error();
+      const { wrapped, iv, ciphertext } = keyEnvelope;
+      const key = await webcrypto.subtle.unwrapKey('raw', wrapped, (await this.#pair).privateKey,
+        'RSA-OAEP', 'AES-GCM', false, ['decrypt']);
+      const additionalData = Buffer.from(JSON.stringify([input.id, input.baseUrl]));
+      const bytes = await webcrypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData }, key, ciphertext);
+      return { ...fields, apiKey: Buffer.from(bytes).toString('utf8') } as T;
+    } catch {
+      throw new LlmProviderError('无法读取本次输入的 API Key，请重新输入。');
+    }
+  }
+}
 
 export function normalizeLlmBaseUrl(input: unknown): string {
   const raw = requiredText(input, 2_048, 'Base URL');
@@ -85,6 +117,50 @@ function summary({ sealedApiKey, ...fields }: StoredProvider): LlmProviderSettin
   return { ...fields, hasApiKey: Boolean(sealedApiKey) };
 }
 
+// Query the gateway directly. The compatibility proxy can synthesize a list on
+// failure, which would make a failed authentication look like a successful test.
+async function fetchModels(baseUrl: string, key: string): Promise<LlmModelList> {
+  const start = performance.now();
+  const signal = AbortSignal.timeout(10_000);
+  try {
+    const response = await fetch(`${baseUrl}/models`, {
+      headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+      redirect: 'error',
+      signal,
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new LlmProviderError(`模型列表请求失败 (HTTP ${response.status})，请检查地址、API Key 和访问权限。`);
+    }
+    const reader = response.body?.getReader();
+    if (!reader) throw new LlmProviderError('供应商未返回模型列表。');
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 4 * 1024 * 1024) {
+        await reader.cancel();
+        throw new LlmProviderError('模型列表超过 4 MiB，请手动输入模型名。');
+      }
+      chunks.push(value);
+    }
+    const data = JSON.parse(Buffer.concat(chunks).toString('utf8'))?.data;
+    if (!Array.isArray(data)) throw new LlmProviderError('供应商返回的模型列表格式无效。');
+    const ids = new Set<string>();
+    for (const entry of data) {
+      const id = typeof entry?.id === 'string' ? entry.id.trim() : '';
+      if (id && id.length <= 500 && !/[\x00-\x1f\x7f]/u.test(id) && !id.includes(key)) ids.add(id);
+    }
+    return { models: [...ids], latencyMs: Math.round(performance.now() - start) };
+  } catch (error) {
+    if (error instanceof LlmProviderError) throw error;
+    if (signal.aborted) throw new LlmProviderError('获取模型列表超时，请检查服务地址和网络。');
+    throw new LlmProviderError('无法读取模型列表，请检查服务地址和网络，或手动输入模型名。');
+  }
+}
+
 export class LlmProviderStore {
   readonly #file: string;
   readonly #storage: SecretStorage;
@@ -116,6 +192,28 @@ export class LlmProviderStore {
 
   list(): LlmProviderSetting[] {
     return this.#current().map(summary);
+  }
+
+  async queryModels(input: LlmModelQuery): Promise<LlmModelList> {
+    const saved = this.#current().find((entry) => entry.id === input?.id);
+    const baseUrl = normalizeLlmBaseUrl(input?.baseUrl === undefined ? saved?.baseUrl : input.baseUrl);
+    if (input.apiKey !== undefined && input.apiKey !== '') {
+      const key = validateApiKey(input.apiKey);
+      if (baseUrl.includes(key)) throw new LlmProviderError('请勿在地址中填写 API Key。');
+      return fetchModels(baseUrl, key);
+    }
+    if (!saved?.sealedApiKey) throw new LlmProviderError('请先填写 API Key。');
+    if (baseUrl !== saved.baseUrl) throw new LlmProviderError('更换 Base URL 时请重新输入 API Key。');
+    return fetchModels(baseUrl, this.#open(saved));
+  }
+
+  validateProjectModel(provider: LlmProviderSetting | undefined, value: unknown): string | null {
+    if (value === null || (typeof value === 'string' && !value.trim())) return null;
+    const model = requiredText(value, 500, '模型名');
+    if (provider && model.includes(this.requireApiKey(provider.id, provider.baseUrl))) {
+      throw new LlmProviderError('请勿在模型名中填写 API Key。');
+    }
+    return model;
   }
 
   async upsert(input: SaveLlmProviderInput): Promise<LlmProviderSetting> {

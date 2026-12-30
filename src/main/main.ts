@@ -25,6 +25,7 @@ import type {
   ExtensionSettingsSnapshot,
   GameAssetRecord,
   GameplayExperienceReport,
+  LlmModelQuery,
   LlmProviderSetting,
   LlmProviderSnapshot,
   McpServerSetting,
@@ -55,6 +56,9 @@ import {
   isNoobiStageMode,
   NOOBI_PACK_IDS,
   NOOBI_SCENE_IDS,
+  isReasoningEffort,
+  projectEffortFor,
+  projectModelFor,
 } from '../shared/contracts.js';
 import { AssetStore } from './assetStore.js';
 import { AssetPlanStore } from './assetPlanStore.js';
@@ -98,7 +102,7 @@ import {
   resolveRequiredImageGenerationSkill,
 } from './imageGenerationSkillPolicy.js';
 import { McpConfigManager } from './mcpConfigManager.js';
-import { LlmProviderError, LlmProviderStore } from './llmProviderStore.js';
+import { LlmProviderError, LlmProviderStore, ProviderKeyChannel } from './llmProviderStore.js';
 import { ModelProxyBootstrap } from './modelProxyBootstrap.js';
 import { MediaGenerationService } from './mediaGenerationService.js';
 import { configuredMediaProviderDiagnostic } from './mediaProviderDiagnostics.js';
@@ -228,6 +232,11 @@ async function launch(): Promise<void> {
   runtime.readAccount = async () => {
     if (modelProxy.status.state === 'error') return null;
     return modelProxy.account ?? readCodexAccount();
+  };
+  const listCodexModels = runtime.listModels.bind(runtime);
+  runtime.listModels = async () => {
+    const active = activeLlmProvider();
+    return active ? providerModels(active) : listCodexModels();
   };
   const defaultWorkspace = smokeCapture
     ? join(userData, 'smoke-projects')
@@ -493,12 +502,52 @@ function bindHarnessEvents(harness: GameHarness): void {
   });
 }
 
+function activeLlmProvider(): LlmProviderSetting | undefined {
+  try {
+    return llmProviderStore.list().find((item) => item.enabled);
+  } catch {
+    // A damaged provider store must not prevent access to Codex or Settings.
+    return undefined;
+  }
+}
+
+function providerModels({ model, name }: LlmProviderSetting): RuntimeStatus['models'] {
+  return [{
+    id: model, model, displayName: model, description: name, isDefault: true,
+    defaultEffort: 'medium', efforts: ['low', 'medium', 'high'],
+  }];
+}
+
+function codexProviderForRun(): LlmProviderSetting | undefined {
+  if (updatingProvider) throw new Error('正在切换模型供应商，请稍后再试。');
+  const active = activeLlmProvider();
+  const proxy = modelProxy.status;
+  if (active && (proxy.state !== 'running' || proxy.providerId !== active.id || proxy.model !== active.model)) {
+    throw new Error('Codex 模型代理未就绪，请检查供应商配置或切换到自研 API 内核。');
+  }
+  return active;
+}
+
 function requireApiProvider(): LlmProviderSetting {
   if (updatingProvider) throw new Error('正在切换模型供应商，请稍后再试。');
   const provider = llmProviderStore.list().find((item) => item.enabled);
   if (!provider?.hasApiKey) throw new Error('请先在设置 → LLM Provider 中配置并启用供应商。');
   if (provider.model.length > 200) throw new Error('API 内核的模型名称不能超过 200 个字符。');
   return provider;
+}
+
+function projectModelSelection(
+  provider: LlmProviderSetting | undefined,
+  providerId: string | null,
+  value: unknown,
+  api: boolean,
+  effort?: unknown,
+) {
+  if (providerId !== (provider?.id ?? null)) throw new Error('当前供应商已变更，请重新选择模型。');
+  const model = llmProviderStore.validateProjectModel(provider, value);
+  if (api && model && model.length > 200) throw new Error('API 内核的模型名称不能超过 200 个字符。');
+  if (effort != null && !isReasoningEffort(effort)) throw new Error('无效的推理强度。');
+  return { model, modelEffort: effort ?? null, modelProviderId: model || effort ? providerId : null };
 }
 
 function apiRuntimeOptions(provider: LlmProviderSetting) {
@@ -550,9 +599,13 @@ async function stopHarness(projectId: string): Promise<void> {
 }
 
 function bindIpc(): void {
+  const providerKeys = new ProviderKeyChannel();
   handle('noobi:llm-provider:list', llmProviderSnapshot);
+  handle('noobi:llm-provider:public-key', () => providerKeys.publicKey());
+  handle('noobi:llm-provider:models', async (_event, input: LlmModelQuery) =>
+    llmProviderStore.queryModels(await providerKeys.open(input)));
   handle('noobi:llm-provider:save', (_event, input: SaveLlmProviderInput) =>
-    updateLlmProviders(input?.id, input?.enabled, () => llmProviderStore.upsert(input)));
+    updateLlmProviders(input?.id, input?.enabled, async () => llmProviderStore.upsert(await providerKeys.open(input))));
   handle('noobi:llm-provider:remove', (_event, id: string) =>
     updateLlmProviders(id, false, () => llmProviderStore.remove(id)));
 
@@ -644,9 +697,14 @@ function bindIpc(): void {
     ]);
     const agentRuntime = settings.defaultAgentRuntime;
     const provider = agentRuntime === 'api' ? requireApiProvider() : null;
-    const model = provider?.model ?? input?.model;
+    const active = provider ?? codexProviderForRun();
+    // Older clients supplied a Codex catalog ID even in provider mode.
+    const legacyProvider = active && input.modelProviderId === undefined;
+    const selection = projectModelSelection(active, legacyProvider ? active.id : input.modelProviderId ?? null,
+      legacyProvider ? null : input.model ?? null, Boolean(provider), legacyProvider ? null : input.modelEffort);
+    const model = selection.model ?? active?.model ?? null;
     const advisor = provider ? buildApiAgentRuntime({
-      ...apiRuntimeOptions(provider),
+      ...apiRuntimeOptions({ ...provider, model: selection.model ?? provider.model }),
       onApprovalRequest: async () => 'decline',
     }) : null;
     if (advisor) apiAdvisors.add(advisor);
@@ -654,7 +712,7 @@ function bindIpc(): void {
       cwd: selectedProjectDirectory,
       idea: typeof input?.idea === 'string' ? input.idea : '',
       model,
-      effort: settings.defaultEffort,
+      effort: selection.modelEffort ?? settings.defaultEffort,
       attachments: attachments.metadata,
       godot: {
         canCreateProjects: godot.canCreateProjects,
@@ -678,7 +736,7 @@ function bindIpc(): void {
         name: projectName,
         idea: input.idea,
         projectDirectory: selectedProjectDirectory,
-        model,
+        ...selection,
         agentRuntime,
         engine: decision.engine,
       }),
@@ -809,11 +867,16 @@ function bindIpc(): void {
           );
         }
       }
+      const active = provider ?? codexProviderForRun();
       const status = provider ? null : await runtime.start();
       if (status && !status.account) throw new Error('请先登录 ChatGPT，再启动游戏 Agent');
       const settings = await projectStore.getSettings();
-      const model = provider?.model ?? input.model ?? project.model
-        ?? settings.defaultModel ?? defaultModel(status?.models ?? []);
+      // Provider overrides are saved explicitly, never inferred from the
+      // composer's displayed default or an old Codex catalog selection.
+      const override = projectModelFor(project, active?.id);
+      const savedEffort = projectEffortFor(project, active?.id);
+      const model = active ? override ?? active.model
+        : input.model ?? override ?? settings.defaultModel ?? defaultModel(status?.models ?? []);
       const targetFrameRate = project.targetFrameRate;
       const imageProvider = activeMediaProvider('image');
       const audioProvider = activeMediaProvider('audio');
@@ -833,9 +896,11 @@ function bindIpc(): void {
         miniMaxMusicRequired,
       );
       const promptAdditions = await promptTemplateStore.enabledAdditions();
-      if (provider) apiRun = createApiRun(provider);
+      if (provider) apiRun = createApiRun({ ...provider, model: override ?? provider.model });
       const prepared = await updateProject(project.id, {
-        model,
+        model: active ? override : model,
+        modelEffort: savedEffort,
+        modelProviderId: active && (override || savedEffort) ? active.id : null,
         lastError: null,
       });
       try {
@@ -878,7 +943,7 @@ function bindIpc(): void {
           running,
           input.prompt.trim(),
           model,
-          input.effort ?? settings.defaultEffort,
+          input.effort ?? savedEffort ?? settings.defaultEffort,
           imageGenerationSkill,
           imageGenerationRequirement,
           audioGenerationRequirement,
@@ -1111,6 +1176,21 @@ function bindIpc(): void {
         : crew.map(({ packId, role }: NoobiCrewMember) => ({ packId, role })),
     });
   });
+  handle('noobi:project:model:save', async (_event, projectId: string, providerId: string | null, value: unknown, effort?: unknown) => {
+    const id = validateProjectId(projectId);
+    if (updatingProvider) throw new Error('正在切换模型供应商，请稍后再试。');
+    const active = activeLlmProvider();
+    if (isProjectBusyForMutation(id)) throw new Error('请在当前任务结束后切换模型。');
+    projectRunReservations.add(id);
+    try {
+      const project = await projectStore.get(id);
+      if (project.status === 'running') throw new Error('请在当前任务结束后切换模型。');
+      if (project.agentRuntime === 'api' && !active) throw new Error('请先启用模型供应商。');
+      return await updateProject(id, projectModelSelection(active, providerId, value, project.agentRuntime === 'api', effort));
+    } finally {
+      projectRunReservations.delete(id);
+    }
+  });
   handle('noobi:project:agent-runtime:save', async (_event, projectId: string, agentRuntime: unknown) => {
     const id = validateProjectId(projectId);
     if (!isAgentRuntimeKind(agentRuntime)) throw new Error('无效的 Agent 内核。');
@@ -1123,7 +1203,7 @@ function bindIpc(): void {
       if (agentRuntime === 'api') requireApiProvider();
       // The two runtimes use incompatible conversation stores and model lists.
       return await updateProject(id, {
-        agentRuntime, model: null, threadId: null, toolsetVersion: 0, activeTurnId: null,
+        agentRuntime, model: null, modelEffort: null, modelProviderId: null, threadId: null, toolsetVersion: 0, activeTurnId: null,
       });
     } finally {
       projectRunReservations.delete(id);
@@ -1541,16 +1621,13 @@ async function updateLlmProviders(
 }
 
 function runtimeStatusForUi(status: RuntimeStatus): RuntimeStatus {
-  let apiProvider: RuntimeStatus['apiProvider'] = null;
-  try {
-    const active = llmProviderStore.list().find((item) => item.enabled);
-    if (active) apiProvider = { name: active.name, model: active.model, hasApiKey: active.hasApiKey };
-  } catch {
-    // A damaged provider store must not prevent access to Codex or Settings.
-  }
+  const active = activeLlmProvider();
   return {
     ...status,
-    apiProvider,
+    apiProviderId: active?.id,
+    apiProviderUpdatedAt: active?.updatedAt,
+    apiProvider: active ? { name: active.name, model: active.model, hasApiKey: active.hasApiKey } : null,
+    models: active ? providerModels(active) : status.models,
     capabilities: {
       ...status.capabilities,
       externalImageGeneration: Boolean(mediaProviderStore && activeMediaProvider('image')),
@@ -1970,7 +2047,7 @@ async function validateProjectDelivery(
             ? '当前音频文件的路径或 SHA-256 与宿主 MiniMax 生成证明不匹配'
             : '受信 MiniMax 音乐的完整资源路径没有出现在生产源码或构建产物中';
         findings.push(
-          `MINIMAX_MUSIC: ${detail}。调用 noobi_audio_generate（purpose=music），保留宿主入库音频，并由游戏生产代码真实加载播放。`,
+          `MINIMAX_MUSIC: ${detail}。调用 arcove_audio_generate（purpose=music），保留宿主入库音频，并由游戏生产代码真实加载播放。`,
         );
       }
     } catch (error) {
@@ -1992,7 +2069,7 @@ async function validateProjectDelivery(
         .join('；');
       findings.push(
         `PLAYTEST_EXPERIENCE: 自动试玩评分 ${Math.round(experienceReport.score)}/100。${failed || experienceReport.summary || '存在未通过的体验步骤。'} `
-          + '检查 artifacts/playtest/latest/report.json 及其截图，修复真实控制、反馈、动画、暂停/恢复、重开或运行错误，并保持 .noobi/playtest.json 与正式构建一致。',
+          + '检查 artifacts/playtest/latest/report.json 及其截图，修复真实控制、反馈、动画、暂停/恢复、重开或运行错误，并保持 .arcove/playtest.json 与正式构建一致。',
       );
     }
   } else {
@@ -2275,7 +2352,7 @@ async function ensureProjectLocation(
   while (true) {
     const options: Electron.OpenDialogOptions = {
       title: `重新连接“${project.name}”的项目文件夹`,
-      message: '请选择这个游戏改名或移动后的文件夹，NooBi 会核对项目身份并更新保存路径。',
+      message: '请选择这个游戏改名或移动后的文件夹，Arcove 弧岛会核对项目身份并更新保存路径。',
       buttonLabel: '重新连接',
       defaultPath: dirname(project.root),
       properties: ['openDirectory'],

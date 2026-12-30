@@ -17,6 +17,7 @@ const EXCLUDED_INPUT_DIRECTORIES = new Set([
   '.vite',
   '.cache',
   '.git',
+  '.arcove',
   '.noobi',
   '.codex',
   '.idea',

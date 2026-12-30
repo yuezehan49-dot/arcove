@@ -11,6 +11,8 @@ import {
   FileText,
   Gamepad2,
   ImagePlus,
+  KeyRound,
+  LogIn,
   Menu,
   Moon,
   Paperclip,
@@ -37,6 +39,7 @@ import type {
 } from '../../shared/contracts';
 import { formatRelative, PROJECT_STATUS_LABELS } from '../ui';
 import { ModelPicker } from './ModelPicker';
+import { modelOptionFor } from '../../shared/modelCatalog';
 import { ProjectIconImage } from './ProjectIcon';
 import { RotatingIdeaInput } from './RotatingIdeaInput';
 
@@ -92,7 +95,8 @@ interface HomeDashboardProps {
   onLaunch: (input: HomeLaunchInput) => Promise<void>;
   onOpenProject: (project: ProjectRecord) => void;
   onOpenRail: () => void;
-  onOpenSettings: (section?: 'account' | 'environment' | 'media') => void;
+  showSetup?: boolean;
+  onOpenSettings: (section?: 'account' | 'llm' | 'environment' | 'media') => void;
   onToggleTheme: () => void;
 }
 
@@ -108,6 +112,7 @@ export function HomeDashboard({
   onOpenProject,
   onOpenRail,
   onOpenSettings,
+  showSetup,
   onToggleTheme,
 }: HomeDashboardProps) {
   const [idea, setIdea] = useState('');
@@ -118,27 +123,19 @@ export function HomeDashboard({
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
-  const [model, setModel] = useState(
-    settings.defaultModel ?? models.find((item) => item.isDefault)?.model ?? models[0]?.model ?? '',
-  );
+  const defaultModel = runtime.apiProvider?.model ?? settings.defaultModel ?? '';
+  const directApi = settings.defaultAgentRuntime === 'api';
+  const source = runtime.apiProviderId ? `${settings.defaultAgentRuntime}:${runtime.apiProviderId}:${runtime.apiProviderUpdatedAt ?? ''}` : '';
+  const [selection, setSelection] = useState({ source, id: '' });
+  const model = selection.source === source ? selection.id : '';
   const [effort, setEffort] = useState(settings.defaultEffort);
   const activeModel = useMemo(
-    () => models.find((item) => item.model === model) ?? models[0] ?? null,
-    [model, models],
+    () => modelOptionFor(model || defaultModel, models, Boolean(source), directApi),
+    [defaultModel, model, models, source, directApi],
   );
   const accountName = accountDisplayName(runtime);
   const runtimeReady = runtime.state === 'ready' && Boolean(runtime.account);
   const launchReady = runtimeReady && imageGenerationAvailable && idea.trim().length > 0 && !busy;
-
-  useEffect(() => {
-    if (models.length === 0) {
-      setModel('');
-      return;
-    }
-    if (!models.some((item) => item.model === model)) {
-      setModel(settings.defaultModel ?? models.find((item) => item.isDefault)?.model ?? models[0]?.model ?? '');
-    }
-  }, [model, models, settings.defaultModel]);
 
   useEffect(() => {
     if (focusSignal === 0) return;
@@ -161,7 +158,7 @@ export function HomeDashboard({
     if (!launchReady) return;
     await onLaunch({
       idea: idea.trim(),
-      model: activeModel?.model ?? null,
+      model: runtime.apiProvider ? model || null : activeModel?.model ?? null,
       effort: effort || null,
       attachments,
     });
@@ -261,6 +258,27 @@ export function HomeDashboard({
               <div className="arcove-horizon" aria-hidden="true" />
             </div>
 
+            {showSetup ? (
+              <div className="home-project-grid" role="group" aria-label="选择接入方式">
+                <button type="button" onClick={() => onOpenSettings('llm')}>
+                  <span className="home-project-art"><KeyRound size={22} /></span>
+                  <span className="home-project-copy">
+                    <strong>用 API Key</strong>
+                    <small>连接模型供应商，两个内核共用</small>
+                  </span>
+                  <ArrowRight size={16} />
+                </button>
+                <button type="button" onClick={() => onOpenSettings('account')}>
+                  <span className="home-project-art art-1"><LogIn size={22} /></span>
+                  <span className="home-project-copy">
+                    <strong>用 ChatGPT 登录</strong>
+                    <small>通过 Codex 使用账户中的模型</small>
+                  </span>
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            ) : null}
+
             <div
               className={`home-prompt-card${dragActive ? ' is-dragging' : ''}`}
               onDragEnter={handleDragEnter}
@@ -335,14 +353,21 @@ export function HomeDashboard({
                   </button>
                 </div>
                 <ModelPicker
+                  key={source}
                   models={models}
                   value={activeModel?.model ?? ''}
                   effort={effort}
-                  defaultModel={settings.defaultModel}
+                  previewCatalog={showSetup && !model}
+                  providerId={runtime.apiProviderId}
+                  directApi={directApi}
+                  maxLength={directApi ? 200 : 500}
+                  onConfigure={() => onOpenSettings('llm')}
+                  defaultModel={defaultModel}
                   defaultEffort={settings.defaultEffort}
                   disabled={busy}
-                  onChange={setModel}
+                  onChange={(id) => setSelection({ source, id: id === defaultModel ? '' : id })}
                   onEffortChange={setEffort}
+                  onReset={() => { setSelection({ source, id: '' }); setEffort(settings.defaultEffort); }}
                 />
                 <span className="home-prompt-spacer" aria-hidden="true" />
                 <span className="home-engine-advisor" title="Agent 会根据玩法、维度、动画和物理需求自动选择 Web 或 Godot">

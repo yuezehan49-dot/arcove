@@ -42,6 +42,7 @@ export interface ResponsesFunctionTool {
 
 export interface ResponsesRequest {
   model?: string;
+  reasoning?: { effort?: string } | null;
   instructions?: string;
   input?: string | ResponsesInputItem[];
   tools?: ResponsesFunctionTool[];
@@ -126,6 +127,7 @@ export interface ChatMessage {
 
 export interface ChatCompletionRequest {
   model: string;
+  reasoning_effort?: string;
   messages: ChatMessage[];
   stream: true;
   temperature?: number;

@@ -23,6 +23,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
+import { chatReasoningEffort } from '../../shared/modelCatalog.js';
 
 import type {
   ChatCompletionChunk,
@@ -290,6 +291,8 @@ function translateRequest(
     messages,
     stream: true,
   };
+  const effort = chatReasoningEffort(model, request.reasoning?.effort);
+  if (effort) chat.reasoning_effort = effort;
   if (typeof request.temperature === 'number') chat.temperature = request.temperature;
   if (typeof request.top_p === 'number') chat.top_p = request.top_p;
   if (typeof request.max_output_tokens === 'number') chat.max_tokens = request.max_output_tokens;

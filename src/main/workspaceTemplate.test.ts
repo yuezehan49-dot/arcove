@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createWorkspaceTemplate,
-  NOOBI_HOST_RUNTIME_POLICY_END,
-  NOOBI_HOST_RUNTIME_POLICY_START,
-  NOOBI_HOST_RUNTIME_POLICY_VERSION,
+  ARCOVE_HOST_RUNTIME_POLICY_END,
+  ARCOVE_HOST_RUNTIME_POLICY_START,
+  ARCOVE_HOST_RUNTIME_POLICY_VERSION,
   synchronizeGodotPresentationPolicy,
   synchronizeWorkspaceHostPolicy,
 } from './workspaceTemplate.js';
@@ -37,8 +37,8 @@ describe('createWorkspaceTemplate', () => {
       'small playable vertical slice',
     );
     await expect(
-      readFile(join(root, '.codex/skills/noobi-game-builder/SKILL.md'), 'utf8'),
-    ).resolves.toContain('Noobi Game Builder');
+      readFile(join(root, '.codex/skills/arcove-game-builder/SKILL.md'), 'utf8'),
+    ).resolves.toContain('Arcove Game Builder');
 
     const manifest = JSON.parse(
       await readFile(join(root, 'public/assets/asset-pack.json'), 'utf8'),
@@ -51,7 +51,7 @@ describe('createWorkspaceTemplate', () => {
     });
 
     const playtest = JSON.parse(
-      await readFile(join(root, '.noobi/playtest.json'), 'utf8'),
+      await readFile(join(root, '.arcove/playtest.json'), 'utf8'),
     ) as Record<string, unknown>;
     expect(playtest).toMatchObject({
       schemaVersion: 1,
@@ -90,8 +90,8 @@ describe('createWorkspaceTemplate', () => {
     ]));
 
     const agents = await readFile(join(root, 'AGENTS.md'), 'utf8');
-    expect(agents).toContain('noobi_image_generate');
-    expect(agents).toContain('host-trusted generated image is required for every Noobi.ai game');
+    expect(agents).toContain('arcove_image_generate');
+    expect(agents).toContain('host-trusted generated image is required for every Arcove game');
     expect(agents).toContain('Codex ImageGen fallback');
     expect(agents).toContain('visibly loaded by the running game');
     expect(agents).toContain('core visual asset coverage table');
@@ -103,19 +103,19 @@ describe('createWorkspaceTemplate', () => {
     expect(agents).toContain('Do not regenerate an already suitable animation asset');
     expect(agents).toContain('self-contained Three.js-authored GLB');
     expect(agents).toContain('real rigged GLB clip');
-    expect(agents).toContain('noobi_audio_synthesize');
-    expect(agents).toContain('noobi_audio_generate');
+    expect(agents).toContain('arcove_audio_synthesize');
+    expect(agents).toContain('arcove_audio_generate');
     expect(agents).toContain('must set an explicit `purpose`');
     expect(agents).toContain('`music`, `speech`, `vocal-sfx`, `sfx`, or `ambience`');
     expect(agents).toContain('Do not claim MiniMax generates generic game SFX or ambience');
     expect(agents).toContain('gunshots, explosions');
     expect(agents).toContain('`procedural-audio`');
-    expect(agents).toContain('noobi_model3d_generate');
+    expect(agents).toContain('arcove_model3d_generate');
     expect(agents).toContain('self-contained GLB 2.0');
     expect(agents).toContain('host automatically prioritizes an active 3D API');
     expect(agents).toContain('built-in Three.js exporter');
     expect(agents).toContain('playable vertical slices');
-    expect(agents).toContain('`.noobi/playtest.json`');
+    expect(agents).toContain('`.arcove/playtest.json`');
     expect(agents).toContain('all five common action mappings');
     expect(agents).toContain('key, pointer, look, drag, and wait');
     expect(agents).toContain('artifacts/playtest/latest/report.json');
@@ -124,17 +124,17 @@ describe('createWorkspaceTemplate', () => {
     expect(agents).toContain('targetFps=120');
     expect(agents).toContain('does not require 120 unique bitmap poses');
     expect(agents).toContain('Replace, resample, retag, or reselect');
-    expect(agents.startsWith(NOOBI_HOST_RUNTIME_POLICY_START)).toBe(true);
-    expect(occurrences(agents, NOOBI_HOST_RUNTIME_POLICY_START)).toBe(1);
-    expect(agents).toContain('`.noobi/project.json` field `targetFrameRate=120` is authoritative');
+    expect(agents.startsWith(ARCOVE_HOST_RUNTIME_POLICY_START)).toBe(true);
+    expect(occurrences(agents, ARCOVE_HOST_RUNTIME_POLICY_START)).toBe(1);
+    expect(agents).toContain('`.arcove/project.json` field `targetFrameRate=120` is authoritative');
     expectManagedMediaPolicy(agents);
 
     const skill = await readFile(
-      join(root, '.codex/skills/noobi-game-builder/SKILL.md'),
+      join(root, '.codex/skills/arcove-game-builder/SKILL.md'),
       'utf8',
     );
     expect(skill).toContain('public/assets/asset-pack.json');
-    expect(skill).toContain('noobi_asset_register');
+    expect(skill).toContain('arcove_asset_register');
     expect(skill).toContain('MiniMax `music` to its Music model');
     expect(skill).toContain('`speech`/`vocal-sfx` to its Speech model');
     expect(skill).toContain('A `purpose` of `sfx` or `ambience` intentionally returns `procedural-audio`');
@@ -164,10 +164,10 @@ describe('createWorkspaceTemplate', () => {
     expect(skill).toContain('sourceAnimationFps');
     expect(skill).toContain('Never duplicate frames merely to claim 120 FPS');
     expect(skill).toContain('bounded fixed-step accumulator at 120 Hz');
-    expect(skill.startsWith('---\nname: noobi-game-builder')).toBe(true);
-    expect(occurrences(skill, NOOBI_HOST_RUNTIME_POLICY_START)).toBe(1);
-    expect(skill.indexOf(NOOBI_HOST_RUNTIME_POLICY_START)).toBeLessThan(
-      skill.indexOf('# Noobi Game Builder'),
+    expect(skill.startsWith('---\nname: arcove-game-builder')).toBe(true);
+    expect(occurrences(skill, ARCOVE_HOST_RUNTIME_POLICY_START)).toBe(1);
+    expect(skill.indexOf(ARCOVE_HOST_RUNTIME_POLICY_START)).toBeLessThan(
+      skill.indexOf('# Arcove Game Builder'),
     );
     expectManagedMediaPolicy(skill);
 
@@ -185,25 +185,25 @@ describe('createWorkspaceTemplate', () => {
     expect(design).toContain('Selected target: **120 FPS**');
     expect(design).toContain('target-specific animation asset is tagged for 120 FPS');
     expect(design).toContain('## Player experience journey');
-    expect(design).toContain('`.noobi/playtest.json` matches the production controls');
+    expect(design).toContain('`.arcove/playtest.json` matches the production controls');
     expect(design).toContain('`artifacts/playtest/latest/report.json` passes every declared step');
 
     const readme = await readFile(join(root, 'README.md'), 'utf8');
-    expect(readme).toContain('Every Noobi.ai run includes an animation needs assessment');
+    expect(readme).toContain('Every Arcove run includes an animation needs assessment');
     expect(readme).toContain('verify and reuse the existing frame set/sprite sheet');
     expect(readme).toContain('Actual rigged 3D characters use real GLB animation clips');
     expect(readme).toContain('This project targets **120 FPS**');
-    expect(readme).toContain('executable experience route in `.noobi/playtest.json`');
-    expect(readme).toContain('Noobi.ai owns the resulting `artifacts/playtest/latest/report.json`');
+    expect(readme).toContain('executable experience route in `.arcove/playtest.json`');
+    expect(readme).toContain('Arcove owns the resulting `artifacts/playtest/latest/report.json`');
 
     const metadata = JSON.parse(
-      await readFile(join(root, '.noobi/project.json'), 'utf8'),
+      await readFile(join(root, '.arcove/project.json'), 'utf8'),
     ) as Record<string, unknown>;
     expect(metadata.targetFrameRate).toBe(120);
-    expect(metadata.starter).toBe('noobi-browser-neutral');
+    expect(metadata.starter).toBe('arcove-browser-neutral');
 
     const starter = await readFile(join(root, 'src/main.js'), 'utf8');
-    expect(starter).toContain('NOOBI_HOST_GENERATED_NEUTRAL_STARTER');
+    expect(starter).toContain('ARCOVE_HOST_GENERATED_NEUTRAL_STARTER');
     expect(starter).toContain('neutral scaffolding created for a brand-new project');
     expect(starter).toContain('等待 Agent 根据项目需求构建实际玩法');
     expect(starter).not.toContain('收集绿色光点');
@@ -232,13 +232,13 @@ describe('createWorkspaceTemplate', () => {
     });
 
     const agents = await readFile(join(root, 'AGENTS.md'), 'utf8');
-    const skill = await readFile(join(root, '.codex/skills/noobi-game-builder/SKILL.md'), 'utf8');
+    const skill = await readFile(join(root, '.codex/skills/arcove-game-builder/SKILL.md'), 'utf8');
     const metadata = JSON.parse(
-      await readFile(join(root, '.noobi/project.json'), 'utf8'),
+      await readFile(join(root, '.arcove/project.json'), 'utf8'),
     ) as Record<string, unknown>;
     const starter = await readFile(join(root, 'scripts/main.gd'), 'utf8');
-    expect(metadata.starter).toBe('noobi-godot-4-neutral');
-    expect(starter).toContain('NOOBI_HOST_GENERATED_NEUTRAL_STARTER');
+    expect(metadata.starter).toBe('arcove-godot-4-neutral');
+    expect(starter).toContain('ARCOVE_HOST_GENERATED_NEUTRAL_STARTER');
     expect(starter).toContain('NEUTRAL GODOT STARTER');
     expect(starter).not.toContain('TARGET_SCORE');
     expect(starter).not.toContain('hazard_positions');
@@ -303,7 +303,7 @@ describe('createWorkspaceTemplate', () => {
     await createWorkspaceTemplate(root, project);
 
     const agentsPath = join(root, 'AGENTS.md');
-    const skillPath = join(root, '.codex/skills/noobi-game-builder/SKILL.md');
+    const skillPath = join(root, '.codex/skills/arcove-game-builder/SKILL.md');
     await appendFile(agentsPath, '\nUSER_AGENTS_SENTINEL\n', 'utf8');
     await appendFile(skillPath, '\nUSER_SKILL_SENTINEL\n', 'utf8');
     const agentsBefore = await readFile(agentsPath, 'utf8');
@@ -315,7 +315,7 @@ describe('createWorkspaceTemplate', () => {
     });
 
     const metadata = JSON.parse(
-      await readFile(join(root, '.noobi/project.json'), 'utf8'),
+      await readFile(join(root, '.arcove/project.json'), 'utf8'),
     ) as Record<string, unknown>;
     expect(metadata).toMatchObject({
       id: project.id,
@@ -327,17 +327,17 @@ describe('createWorkspaceTemplate', () => {
     const agentsAfter = await readFile(agentsPath, 'utf8');
     const skillAfter = await readFile(skillPath, 'utf8');
     for (const content of [agentsAfter, skillAfter]) {
-      expect(occurrences(content, NOOBI_HOST_RUNTIME_POLICY_START)).toBe(1);
-      expect(occurrences(content, NOOBI_HOST_RUNTIME_POLICY_END)).toBe(1);
+      expect(occurrences(content, ARCOVE_HOST_RUNTIME_POLICY_START)).toBe(1);
+      expect(occurrences(content, ARCOVE_HOST_RUNTIME_POLICY_END)).toBe(1);
       expect(content).toContain('Current host-selected target: **120 FPS**');
       expect(content).toContain('`targetFrameRate=120` is authoritative');
       expect(content).toContain('overrides any lower, potentially stale text');
       expectManagedMediaPolicy(content);
     }
-    expect(agentsAfter.startsWith(NOOBI_HOST_RUNTIME_POLICY_START)).toBe(true);
-    expect(skillAfter.startsWith('---\nname: noobi-game-builder')).toBe(true);
-    expect(skillAfter.indexOf(NOOBI_HOST_RUNTIME_POLICY_START)).toBeLessThan(
-      skillAfter.indexOf('# Noobi Game Builder'),
+    expect(agentsAfter.startsWith(ARCOVE_HOST_RUNTIME_POLICY_START)).toBe(true);
+    expect(skillAfter.startsWith('---\nname: arcove-game-builder')).toBe(true);
+    expect(skillAfter.indexOf(ARCOVE_HOST_RUNTIME_POLICY_START)).toBeLessThan(
+      skillAfter.indexOf('# Arcove Game Builder'),
     );
     expect(withoutManagedPolicy(agentsAfter)).toBe(withoutManagedPolicy(agentsBefore));
     expect(withoutManagedPolicy(skillAfter)).toBe(withoutManagedPolicy(skillBefore));
@@ -366,11 +366,11 @@ describe('createWorkspaceTemplate', () => {
     await createWorkspaceTemplate(root, project);
 
     const agentsPath = join(root, 'AGENTS.md');
-    const skillPath = join(root, '.codex/skills/noobi-game-builder/SKILL.md');
+    const skillPath = join(root, '.codex/skills/arcove-game-builder/SKILL.md');
     const legacyAgents = '# User-owned legacy agents\n\nUSER_AGENTS_LEGACY_SENTINEL\n';
     const skillFrontMatter = [
       '---',
-      'name: noobi-game-builder',
+      'name: arcove-game-builder',
       'description: User-maintained legacy skill.',
       '---',
     ].join('\n');
@@ -386,18 +386,18 @@ describe('createWorkspaceTemplate', () => {
     const agentsAfter = await readFile(agentsPath, 'utf8');
     const skillAfter = await readFile(skillPath, 'utf8');
     for (const content of [agentsAfter, skillAfter]) {
-      expect(occurrences(content, NOOBI_HOST_RUNTIME_POLICY_START)).toBe(1);
-      expect(occurrences(content, NOOBI_HOST_RUNTIME_POLICY_END)).toBe(1);
+      expect(occurrences(content, ARCOVE_HOST_RUNTIME_POLICY_START)).toBe(1);
+      expect(occurrences(content, ARCOVE_HOST_RUNTIME_POLICY_END)).toBe(1);
       expectManagedMediaPolicy(content);
     }
-    expect(agentsAfter.startsWith(NOOBI_HOST_RUNTIME_POLICY_START)).toBe(true);
+    expect(agentsAfter.startsWith(ARCOVE_HOST_RUNTIME_POLICY_START)).toBe(true);
     expect(agentsAfter.endsWith(legacyAgents)).toBe(true);
-    expect(skillAfter.startsWith(`${skillFrontMatter}\n\n${NOOBI_HOST_RUNTIME_POLICY_START}`)).toBe(true);
+    expect(skillAfter.startsWith(`${skillFrontMatter}\n\n${ARCOVE_HOST_RUNTIME_POLICY_START}`)).toBe(true);
     expect(skillAfter.endsWith(legacySkillBody)).toBe(true);
     expect(occurrences(agentsAfter, 'USER_AGENTS_LEGACY_SENTINEL')).toBe(1);
     expect(occurrences(skillAfter, 'USER_SKILL_LEGACY_SENTINEL')).toBe(1);
     const metadata = JSON.parse(
-      await readFile(join(root, '.noobi/project.json'), 'utf8'),
+      await readFile(join(root, '.arcove/project.json'), 'utf8'),
     ) as Record<string, unknown>;
     expect(metadata.targetFrameRate).toBe(60);
   });
@@ -427,7 +427,7 @@ describe('createWorkspaceTemplate', () => {
 
     expect(await readFile(externalAgents, 'utf8')).toBe('EXTERNAL_SENTINEL\n');
     const metadata = JSON.parse(
-      await readFile(join(root, '.noobi/project.json'), 'utf8'),
+      await readFile(join(root, '.arcove/project.json'), 'utf8'),
     ) as Record<string, unknown>;
     expect(metadata.targetFrameRate).toBe(30);
   });
@@ -446,6 +446,54 @@ describe('createWorkspaceTemplate', () => {
     await createWorkspaceTemplate(root, project);
     await expect(createWorkspaceTemplate(root, project)).rejects.toMatchObject({ code: 'EEXIST' });
   });
+
+  it('migrates a legacy .noobi workspace on synchronizeWorkspaceHostPolicy by reading .noobi and writing .arcove', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'arcove-legacy-sync-'));
+    temporaryRoots.push(root);
+    const { mkdir, rename } = await import('node:fs/promises');
+    const project = {
+      id: 'project-legacy-sync',
+      name: 'Legacy Sync',
+      idea: 'Continue running an existing .noobi workspace cleanly.',
+      createdAt: new Date().toISOString(),
+      model: null,
+      targetFrameRate: 30 as const,
+    };
+    await createWorkspaceTemplate(root, project);
+
+    await rename(join(root, '.arcove'), join(root, '.noobi'));
+    await mkdir(join(root, '.codex/skills'), { recursive: true });
+    await rename(
+      join(root, '.codex/skills/arcove-game-builder'),
+      join(root, '.codex/skills/noobi-game-builder'),
+    );
+    await writeFile(
+      join(root, 'AGENTS.md'),
+      '<!-- NOOBI:HOST-RUNTIME-POLICY:START -->\nlegacy policy\n<!-- NOOBI:HOST-RUNTIME-POLICY:END -->\n\n# User Agents\n',
+      'utf8',
+    );
+
+    await synchronizeWorkspaceHostPolicy(root, {
+      id: project.id,
+      targetFrameRate: 60,
+    });
+
+    const newMetadata = JSON.parse(
+      await readFile(join(root, '.arcove/project.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    expect(newMetadata.targetFrameRate).toBe(60);
+
+    const migratedAgents = await readFile(join(root, 'AGENTS.md'), 'utf8');
+    expect(migratedAgents).not.toMatch(/NOOBI:HOST-RUNTIME-POLICY/iu);
+    expect(migratedAgents.startsWith(ARCOVE_HOST_RUNTIME_POLICY_START)).toBe(true);
+    expect(migratedAgents).toContain('# User Agents');
+
+    const migratedSkill = await readFile(
+      join(root, '.codex/skills/arcove-game-builder/SKILL.md'),
+      'utf8',
+    );
+    expect(migratedSkill).toContain(ARCOVE_HOST_RUNTIME_POLICY_START);
+  });
 });
 
 function occurrences(source: string, needle: string): number {
@@ -454,14 +502,14 @@ function occurrences(source: string, needle: string): number {
 
 function expectManagedMediaPolicy(source: string): void {
   const policy = managedPolicyOf(source);
-  expect(policy).toContain(`managed, v${NOOBI_HOST_RUNTIME_POLICY_VERSION}`);
+  expect(policy).toContain(`managed, v${ARCOVE_HOST_RUNTIME_POLICY_VERSION}`);
   expect(policy).toContain(
-    `Managed host policy version: \`${NOOBI_HOST_RUNTIME_POLICY_VERSION}\``,
+    `Managed host policy version: \`${ARCOVE_HOST_RUNTIME_POLICY_VERSION}\``,
   );
   expect(policy).toContain('enabled MiniMax Music service');
   expect(policy).toContain('at least one MiniMax-generated music track');
   expect(policy).toContain('planning role cannot call its tool');
-  expect(policy).toContain('`noobi_audio_generate` with `purpose=music`');
+  expect(policy).toContain('`arcove_audio_generate` with `purpose=music`');
   expect(policy).toContain('exist under `public/assets/audio/`');
   expect(policy).toContain('loaded and played by production game code');
   expect(policy).toContain('Never silently substitute procedural or synthesized audio');
@@ -473,26 +521,26 @@ function expectManagedMediaPolicy(source: string): void {
   expect(policy).toContain('### Interaction-motion acceptance');
   expect(policy).toContain('must span rendered frames');
   expect(policy).toContain('### Experience playtest acceptance');
-  expect(policy).toContain('`.noobi/playtest.json` at schemaVersion 1');
+  expect(policy).toContain('`.arcove/playtest.json` at schemaVersion 1');
   expect(policy).toContain('start, move, primary, pause, and restart');
   expect(policy).toContain('`artifacts/playtest/` is host-owned immutable evidence');
   expect(policy).toContain('host playtest as pending');
 }
 
 function managedPolicyOf(source: string): string {
-  const start = source.indexOf(NOOBI_HOST_RUNTIME_POLICY_START);
-  const end = source.indexOf(NOOBI_HOST_RUNTIME_POLICY_END, start);
+  const start = source.indexOf(ARCOVE_HOST_RUNTIME_POLICY_START);
+  const end = source.indexOf(ARCOVE_HOST_RUNTIME_POLICY_END, start);
   if (start < 0 || end < 0) throw new Error('Managed policy is missing in test fixture');
-  return source.slice(start, end + NOOBI_HOST_RUNTIME_POLICY_END.length);
+  return source.slice(start, end + ARCOVE_HOST_RUNTIME_POLICY_END.length);
 }
 
 function withoutManagedPolicy(source: string): string {
   let result = source;
   while (true) {
-    const start = result.indexOf(NOOBI_HOST_RUNTIME_POLICY_START);
+    const start = result.indexOf(ARCOVE_HOST_RUNTIME_POLICY_START);
     if (start < 0) return result;
-    const end = result.indexOf(NOOBI_HOST_RUNTIME_POLICY_END, start);
+    const end = result.indexOf(ARCOVE_HOST_RUNTIME_POLICY_END, start);
     if (end < 0) throw new Error('Malformed managed policy in test fixture');
-    result = result.slice(0, start) + result.slice(end + NOOBI_HOST_RUNTIME_POLICY_END.length);
+    result = result.slice(0, start) + result.slice(end + ARCOVE_HOST_RUNTIME_POLICY_END.length);
   }
 }

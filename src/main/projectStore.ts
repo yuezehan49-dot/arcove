@@ -54,6 +54,7 @@ import {
   isNoobiPackId,
   isNoobiSceneId,
   isNoobiStageMode,
+  isReasoningEffort,
   isTargetFrameRate,
 } from '../shared/contracts.js';
 import { createWorkspaceTemplate } from './workspaceTemplate.js';
@@ -198,6 +199,8 @@ export class ProjectStore {
         noobiPackOverrideId: null,
         noobiCrewOverride: null,
         model: normalized.model,
+        modelProviderId: normalized.model || normalized.modelEffort ? input.modelProviderId ?? null : null,
+        modelEffort: normalized.modelEffort,
         threadId: null,
         toolsetVersion: 0,
         activeTurnId: null,
@@ -280,7 +283,7 @@ export class ProjectStore {
       if (index < 0) throw new Error(`Unknown project: ${id}`);
       const root = await resolveExistingProjectDirectory(projectDirectory, id);
       const duplicate = state.projects.find((project) => project.id !== id && project.root === root);
-      if (duplicate) throw new Error('这个文件夹已经绑定到另一个 NooBi 游戏。');
+      if (duplicate) throw new Error('这个文件夹已经绑定到另一个 Arcove 游戏。');
       const next: ProjectRecord = {
         ...state.projects[index]!,
         root,
@@ -448,7 +451,94 @@ export async function listProjectFiles(
     return nodes;
   };
 
-  return visit(root, '', 0);
+  return aliasLegacyFileTreeNodes(await visit(root, '', 0));
+}
+
+const LEGACY_PATH_ALIASES: ReadonlyArray<{ legacy: string; display: string; displayName: string }> = [
+  { legacy: '.noobi', display: '.arcove', displayName: '.arcove' },
+  {
+    legacy: '.codex/skills/noobi-game-builder',
+    display: '.codex/skills/arcove-game-builder',
+    displayName: 'arcove-game-builder',
+  },
+];
+
+function aliasLegacyFileTreeNodes(nodes: FileNode[]): FileNode[] {
+  const transformed = nodes.map((node) => (
+    node.children
+      ? { ...node, children: aliasLegacyFileTreeNodes(node.children) }
+      : node
+  ));
+
+  for (const rule of LEGACY_PATH_ALIASES) {
+    const legacyIndex = transformed.findIndex((node) => node.relativePath === rule.legacy);
+    if (legacyIndex < 0) continue;
+    const legacyNode = remapSubtreePrefix(transformed[legacyIndex]!, rule.legacy, rule.display, rule.displayName);
+    const primaryIndex = transformed.findIndex((node) => node.relativePath === rule.display);
+    if (primaryIndex >= 0) {
+      transformed[primaryIndex] = mergeDirectoryNodes(transformed[primaryIndex]!, legacyNode);
+      transformed.splice(legacyIndex, 1);
+    } else {
+      transformed[legacyIndex] = legacyNode;
+    }
+  }
+
+  transformed.sort((left, right) => {
+    const typeOrder = Number(right.type === 'directory') - Number(left.type === 'directory');
+    return typeOrder || left.name.localeCompare(right.name, undefined, { numeric: true });
+  });
+  return transformed;
+}
+
+function remapSubtreePrefix(
+  node: FileNode,
+  fromPrefix: string,
+  toPrefix: string,
+  rootName: string,
+): FileNode {
+  const relativePath = node.relativePath === fromPrefix
+    ? toPrefix
+    : node.relativePath.startsWith(`${fromPrefix}/`)
+      ? `${toPrefix}${node.relativePath.slice(fromPrefix.length)}`
+      : node.relativePath;
+  return {
+    ...node,
+    name: node.relativePath === fromPrefix ? rootName : node.name,
+    relativePath,
+    ...(node.children
+      ? {
+        children: node.children.map((child) => remapSubtreePrefix(child, fromPrefix, toPrefix, child.name)),
+      }
+      : {}),
+  };
+}
+
+function mergeDirectoryNodes(primary: FileNode, fallback: FileNode): FileNode {
+  if (primary.type !== 'directory' || fallback.type !== 'directory') return primary;
+  const byName = new Map<string, FileNode>();
+  for (const child of primary.children ?? []) byName.set(child.name, child);
+  for (const child of fallback.children ?? []) {
+    const existing = byName.get(child.name);
+    if (!existing) byName.set(child.name, child);
+    else if (existing.type === 'directory' && child.type === 'directory') {
+      byName.set(child.name, mergeDirectoryNodes(existing, child));
+    }
+  }
+  const children = [...byName.values()].sort((left, right) => {
+    const typeOrder = Number(right.type === 'directory') - Number(left.type === 'directory');
+    return typeOrder || left.name.localeCompare(right.name, undefined, { numeric: true });
+  });
+  return { ...primary, children };
+}
+
+function legacyFallbackRelativePath(normalizedRelativePath: string): string | null {
+  for (const rule of LEGACY_PATH_ALIASES) {
+    if (normalizedRelativePath === rule.display) return rule.legacy;
+    if (normalizedRelativePath.startsWith(`${rule.display}/`)) {
+      return `${rule.legacy}${normalizedRelativePath.slice(rule.display.length)}`;
+    }
+  }
+  return null;
 }
 
 export async function readProjectFile(
@@ -457,10 +547,18 @@ export async function readProjectFile(
   options: FileReadOptions = {},
 ): Promise<FileReadResult> {
   const maxBytes = boundedInteger(options.maxBytes, MAX_FILE_BYTES, 1, 8 * 1024 * 1024);
-  const { root, target, normalizedRelativePath } = await resolveProjectPath(
-    projectRoot,
-    relativePath,
-  );
+  const normalizedRequested = normalizeRelativeProjectPath(relativePath);
+  let resolved: { root: string; target: string; normalizedRelativePath: string };
+  try {
+    resolved = await resolveProjectPath(projectRoot, normalizedRequested);
+  } catch (error) {
+    const fallbackRelative = isNodeError(error, 'ENOENT')
+      ? legacyFallbackRelativePath(normalizedRequested)
+      : null;
+    if (!fallbackRelative) throw error;
+    resolved = await resolveProjectPath(projectRoot, fallbackRelative);
+  }
+  const { root, target, normalizedRelativePath } = resolved;
   const lexical = resolve(root, ...normalizedRelativePath.split('/'));
   const lexicalInfo = await statWithoutFollowingFinalSymlink(lexical);
   if (!lexicalInfo.isFile()) throw new Error(`Project path is not a regular file: ${relativePath}`);
@@ -480,7 +578,7 @@ export async function readProjectFile(
     const bytes = buffer.subarray(0, offset);
     const binary = bytes.includes(0) || !isUtf8(bytes);
     return {
-      relativePath: normalizedRelativePath,
+      relativePath: normalizedRequested,
       content: binary ? '' : bytes.toString('utf8'),
       truncated: info.size > maxBytes,
       binary,
@@ -552,8 +650,15 @@ async function stageVerifiedWorkspaceForDeletion(project: ProjectRecord): Promis
     throw new Error('Project workspace path does not match its canonical directory');
   }
 
-  const metadataPath = join(lexicalRoot, '.noobi', 'project.json');
-  const handle = await open(metadataPath, READ_ONLY_NOFOLLOW);
+  const primaryMetadataPath = join(lexicalRoot, '.arcove', 'project.json');
+  const legacyMetadataPath = join(lexicalRoot, '.noobi', 'project.json');
+  let handle: Awaited<ReturnType<typeof open>>;
+  try {
+    handle = await open(primaryMetadataPath, READ_ONLY_NOFOLLOW);
+  } catch (error) {
+    if (!isNodeError(error, 'ENOENT')) throw error;
+    handle = await open(legacyMetadataPath, READ_ONLY_NOFOLLOW);
+  }
   try {
     const info = await handle.stat();
     if (!info.isFile() || info.size > MAX_FILE_BYTES) {
@@ -572,7 +677,7 @@ async function stageVerifiedWorkspaceForDeletion(project: ProjectRecord): Promis
 
   const stagedRoot = join(
     dirname(lexicalRoot),
-    `.${basename(lexicalRoot)}.noobi-delete-${randomUUID()}`,
+    `.${basename(lexicalRoot)}.arcove-delete-${randomUUID()}`,
   );
   await rename(lexicalRoot, stagedRoot);
   return stagedRoot;
@@ -583,12 +688,19 @@ function compareProjects(left: ProjectRecord, right: ProjectRecord): number {
     || Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
 }
 
+function validatedModelEffort(value: unknown): string | null {
+  if (value == null) return null;
+  if (!isReasoningEffort(value)) throw new Error('Invalid project reasoning effort');
+  return value;
+}
+
 function validateCreateProjectInput(input: ProjectStoreCreateInput): {
   name: string;
   idea: string;
   parentDirectory: string | null;
   projectDirectory: string | null;
   model: string | null;
+  modelEffort: string | null;
   engine: GameEngine;
 } {
   if (!input || typeof input !== 'object') throw new Error('Project input is required');
@@ -608,6 +720,10 @@ function validateCreateProjectInput(input: ProjectStoreCreateInput): {
   if (input.model !== undefined && input.model !== null && !isNonEmptyString(input.model)) {
     throw new Error('Project model must be a non-empty string or null');
   }
+  if (input.modelProviderId != null && (!isNonEmptyString(input.modelProviderId)
+    || !/^[a-zA-Z0-9_-]{1,64}$/u.test(input.modelProviderId))) {
+    throw new Error('Invalid project model provider ID');
+  }
   if (input.engine !== undefined && !isGameEngine(input.engine)) {
     throw new Error('Project engine must be web or godot');
   }
@@ -617,6 +733,7 @@ function validateCreateProjectInput(input: ProjectStoreCreateInput): {
     parentDirectory: hasParentDirectory ? resolve(input.parentDirectory!) : null,
     projectDirectory: hasProjectDirectory ? resolve(input.projectDirectory!) : null,
     model: input.model?.trim() || null,
+    modelEffort: validatedModelEffort(input.modelEffort),
     engine: input.engine ?? DEFAULT_GAME_ENGINE,
   };
 }
@@ -636,6 +753,8 @@ function applyProjectPatch(current: ProjectRecord, patch: ProjectPatch): Project
     'noobiPackOverrideId',
     'noobiCrewOverride',
     'model',
+    'modelProviderId',
+    'modelEffort',
     'threadId',
     'toolsetVersion',
     'activeTurnId',
@@ -680,7 +799,8 @@ function applyProjectPatch(current: ProjectRecord, patch: ProjectPatch): Project
       ? null
       : validatedNoobiCrew(patch.noobiCrewOverride, 'Project noobiCrewOverride');
   }
-  for (const field of ['model', 'threadId', 'activeTurnId', 'lastError'] as const) {
+  if (patch.modelEffort !== undefined) next.modelEffort = validatedModelEffort(patch.modelEffort);
+  for (const field of ['model', 'modelProviderId', 'threadId', 'activeTurnId', 'lastError'] as const) {
     if (patch[field] !== undefined) {
       const value = patch[field];
       if (value !== null && typeof value !== 'string') {
@@ -788,6 +908,8 @@ function validateProjectRecord(value: unknown): ProjectRecord {
       ? null
       : validatedNoobiCrewOverride(value.noobiCrewOverride, id),
     model: nullableString(value.model, `Project ${id} model`),
+    modelProviderId: nullableString(value.modelProviderId ?? null, `Project ${id} model provider`),
+    modelEffort: validatedModelEffort(value.modelEffort),
     threadId: nullableString(value.threadId, `Project ${id} thread id`),
     toolsetVersion: value.toolsetVersion === undefined
       ? 0
@@ -814,7 +936,7 @@ function validatedProjectIcon(value: unknown, projectId: string): ProjectIcon {
   } catch {
     throw new Error(`Project ${projectId} has an invalid icon path`);
   }
-  if (path !== '.noobi/icon.png') {
+  if (path !== '.arcove/icon.png' && path !== '.noobi/icon.png') {
     throw new Error(`Project ${projectId} has an unexpected icon path`);
   }
   if (value.source !== 'procedural' && value.source !== 'ai') {
@@ -984,24 +1106,32 @@ export async function resolveExistingProjectDirectory(
   projectId: string,
 ): Promise<string> {
   const canonical = await canonicalDirectory(directory);
-  const metadataPath = join(canonical, '.noobi', 'project.json');
+  const primaryMetadataPath = join(canonical, '.arcove', 'project.json');
+  const legacyMetadataPath = join(canonical, '.noobi', 'project.json');
+  let metadataPath = primaryMetadataPath;
   let metadataInfo;
   try {
-    metadataInfo = await lstat(metadataPath);
+    metadataInfo = await lstat(primaryMetadataPath);
   } catch (error) {
-    if (isNodeError(error, 'ENOENT')) {
-      throw new Error('所选文件夹不是 NooBi 游戏文件夹：缺少 .noobi/project.json。');
+    if (!isNodeError(error, 'ENOENT')) throw error;
+    metadataPath = legacyMetadataPath;
+    try {
+      metadataInfo = await lstat(legacyMetadataPath);
+    } catch (legacyError) {
+      if (isNodeError(legacyError, 'ENOENT')) {
+        throw new Error('所选文件夹不是 Arcove 游戏文件夹：缺少 .arcove/project.json。');
+      }
+      throw legacyError;
     }
-    throw error;
   }
   if (metadataInfo.isSymbolicLink() || !metadataInfo.isFile() || metadataInfo.size > MAX_FILE_BYTES) {
-    throw new Error('所选文件夹的 NooBi 项目标记无效。');
+    throw new Error('所选文件夹的 Arcove 项目标记无效。');
   }
   let metadata: unknown;
   try {
     metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
   } catch {
-    throw new Error('所选文件夹的 NooBi 项目标记无法读取。');
+    throw new Error('所选文件夹的 Arcove 项目标记无法读取。');
   }
   if (!metadata || typeof metadata !== 'object' || (metadata as { id?: unknown }).id !== validatedId(projectId)) {
     throw new Error('所选文件夹不属于当前游戏，请选择改名前的同一个游戏文件夹。');
@@ -1040,9 +1170,9 @@ function workspaceSlug(name: string): string {
     .replace(/^-+|-+$/gu, '')
     .slice(0, 60)
     .replace(/[. ]+$/gu, '');
-  const candidate = normalized || `noobi-game-${randomUUID().slice(0, 8)}`;
+  const candidate = normalized || `arcove-game-${randomUUID().slice(0, 8)}`;
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(candidate)
-    ? `noobi-${candidate}`
+    ? `arcove-${candidate}`
     : candidate;
 }
 

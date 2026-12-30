@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, webcrypto } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LlmProviderStore, normalizeLlmBaseUrl } from './llmProviderStore.js';
+import { projectModelFor, type ProjectRecord } from '../shared/contracts.js';
+import { LlmProviderStore, normalizeLlmBaseUrl, ProviderKeyChannel } from './llmProviderStore.js';
 
 let root: string;
 let file: string;
@@ -35,7 +36,112 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await rm(root, { recursive: true, force: true });
+});
+
+describe('Provider model discovery', () => {
+  it('only opens encrypted IPC credentials for the requested destination', async () => {
+    const channel = new ProviderKeyChannel();
+    const publicKey = await webcrypto.subtle.importKey('spki', await channel.publicKey(),
+      { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['wrapKey']);
+    const key = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
+    const iv = webcrypto.getRandomValues(new Uint8Array(12));
+    const additionalData = Buffer.from(JSON.stringify([undefined, input.baseUrl]));
+    const wrapped = await webcrypto.subtle.wrapKey('raw', key, publicKey, 'RSA-OAEP');
+    const ciphertext = await webcrypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, Buffer.from(apiKey));
+    const message = { ...input, keyEnvelope: { wrapped, iv, ciphertext } };
+    await expect(channel.open(message)).resolves.toEqual({ ...input, apiKey });
+    await expect(channel.open({ ...message, baseUrl: 'https://other.test' })).rejects.toThrow(/重新输入/);
+    await expect(channel.open({ ...input, apiKey })).rejects.toThrow(/无效/);
+    await expect(channel.open(input)).resolves.toEqual(input);
+  });
+
+  it('tests an unsaved key without storing it, filtering duplicate, invalid or echoed IDs', async () => {
+    const storage = keychain();
+    const store = new LlmProviderStore(file, storage);
+    await store.init();
+    const request = vi.fn(async () => Response.json({
+      data: [{ id: 'mimo-v2.6-pro' }, { id: ' mimo-v2.6-pro ' }, { id: 'new/fast' },
+        { id: 'bad\nid' }, { id: 'echo-' + apiKey }, { id: 1 }, null],
+      secret: apiKey,
+    }));
+    vi.stubGlobal('fetch', request);
+    const result = await store.queryModels({ baseUrl: input.baseUrl + '/', apiKey });
+    expect(request).toHaveBeenCalledWith(input.baseUrl + '/models', expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: 'Bearer ' + apiKey }), redirect: 'error',
+    }));
+    expect(result).toEqual({ models: ['mimo-v2.6-pro', 'new/fast'], latencyMs: expect.any(Number) });
+    expect(result.latencyMs).toBeGreaterThanOrEqual(0);
+    expect(storage.encryptString).not.toHaveBeenCalled();
+    expect(store.list()).toEqual([]);
+  });
+
+  it('uses a saved key only at its exact bound endpoint, even when testing before re-enabling', async () => {
+    const store = new LlmProviderStore(file, keychain());
+    await store.init();
+    const { id } = await store.upsert({ ...input, apiKey, enabled: false });
+    const request = vi.fn(async () => Response.json({ data: [] }));
+    vi.stubGlobal('fetch', request);
+    await expect(store.queryModels({ id, baseUrl: 'https://another.test/v1' })).rejects.toThrow(/重新输入/);
+    await expect(store.queryModels({ id, baseUrl: '' })).rejects.toThrow(/Base URL/);
+    await expect(store.queryModels({ baseUrl: input.baseUrl })).rejects.toThrow(/API Key/);
+    expect(request).not.toHaveBeenCalled();
+    expect((await store.queryModels({ id })).models).toEqual([]);
+    expect(request).toHaveBeenCalledWith(input.baseUrl + '/models', expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: 'Bearer ' + apiKey }),
+    }));
+    expect(store.list()[0].enabled).toBe(false);
+  });
+
+  it('never exposes upstream errors, invalid JSON, oversized replies or transport diagnostics', async () => {
+    const store = new LlmProviderStore(file, keychain());
+    await store.init();
+    const request = vi.fn()
+      .mockResolvedValueOnce(new Response(apiKey, { status: 401 }))
+      .mockResolvedValueOnce(new Response(apiKey))
+      .mockResolvedValueOnce(Response.json({ error: apiKey }))
+      .mockResolvedValueOnce(new Response(' '.repeat(4 * 1024 * 1024 + 1)))
+      .mockRejectedValueOnce(new Error(apiKey));
+    vi.stubGlobal('fetch', request);
+    for (const reason of [/HTTP 401/, /无法读取/, /格式无效/, /4 MiB/, /无法读取/]) {
+      const call = store.queryModels({ baseUrl: input.baseUrl, apiKey });
+      await expect(call).rejects.toThrow(reason);
+      await expect(call).rejects.not.toThrow(apiKey);
+    }
+  });
+
+  it('accepts unlisted project IDs but never copies credentials into the project', async () => {
+    const store = new LlmProviderStore(file, keychain());
+    await store.init();
+    const saved = await store.upsert({ ...input, apiKey });
+    expect(store.validateProjectModel(saved, '  vendor/new:preview  ')).toBe('vendor/new:preview');
+    expect(store.validateProjectModel(saved, '  ')).toBeNull();
+    expect(store.validateProjectModel(saved, null)).toBeNull();
+    expect(() => store.validateProjectModel(saved, 'model-' + apiKey)).toThrow(/API Key/);
+    expect(() => store.validateProjectModel(saved, 'bad\nid')).toThrow(/模型名/);
+  });
+
+  it('validates account model overrides without requiring an API provider or a key', async () => {
+    const store = new LlmProviderStore(file, keychain());
+    await store.init();
+    expect(store.validateProjectModel(undefined, '  gpt-6.3-astra  ')).toBe('gpt-6.3-astra');
+    expect(store.validateProjectModel(undefined, '  ')).toBeNull();
+    expect(store.validateProjectModel(undefined, null)).toBeNull();
+    expect(() => store.validateProjectModel(undefined, 'bad\nid')).toThrow(/模型名/);
+    expect(() => store.validateProjectModel(undefined, 'x'.repeat(501))).toThrow(/模型名/);
+  });
+
+  it('keeps legacy catalog selections and provider overrides separate across switches', () => {
+    const legacy = { model: 'codex-default' } as ProjectRecord;
+    const project = { ...legacy, model: 'new-model', modelProviderId: 'a' };
+    expect(projectModelFor(legacy)).toBe('codex-default');
+    expect(projectModelFor(legacy, 'a')).toBeNull();
+    expect(projectModelFor(project, 'a')).toBe('new-model');
+    expect(projectModelFor(project, 'b')).toBeNull();
+    expect(projectModelFor(project)).toBeNull();
+    expect(projectModelFor({ ...project, model: null }, 'a')).toBeNull();
+  });
 });
 
 describe('LlmProviderStore', () => {

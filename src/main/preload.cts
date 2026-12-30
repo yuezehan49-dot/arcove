@@ -153,6 +153,31 @@ const api: NoobiApi = {
     subscribe('noobi:event:assets', listener),
   onAssetPlansChanged: (listener: (payload: { projectId: string; assetPlans: AssetPlanRecord[] }) => void) =>
     subscribe('noobi:event:asset-plans', listener),
+  queryLlmModels: async (input) => ipcRenderer.invoke('noobi:llm-provider:models', await protectKey(input)),
+  saveProjectModel: (projectId, providerId, model, effort) =>
+    ipcRenderer.invoke('noobi:project:model:save', projectId, providerId, model, effort),
 };
+
+// Keep raw credentials out of Electron IPC, including the existing save
+// channel. A fresh AES key supports long provider tokens without RSA size limits.
+async function protectKey<T extends { apiKey?: string; id?: string; baseUrl?: string; name?: string; model?: string }>(input: T) {
+  const { apiKey, ...fields } = input;
+  if (!apiKey) return fields;
+  if ([input.baseUrl, input.name, input.model].some((value) => value?.includes(apiKey))) {
+    throw new Error('请勿在名称、模型名或地址中填写 API Key。');
+  }
+  const spki = await ipcRenderer.invoke('noobi:llm-provider:public-key');
+  const wrappingKey = await crypto.subtle.importKey('spki', spki, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['wrapKey']);
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encoder = new TextEncoder();
+  const additionalData = encoder.encode(JSON.stringify([input.id, input.baseUrl]));
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, encoder.encode(apiKey));
+  const wrapped = await crypto.subtle.wrapKey('raw', key, wrappingKey, 'RSA-OAEP');
+  return { ...fields, keyEnvelope: { wrapped, iv, ciphertext } };
+}
+
+const saveProvider = api.saveLlmProvider;
+api.saveLlmProvider = async (input) => saveProvider(await protectKey(input));
 
 contextBridge.exposeInMainWorld('noobi', Object.freeze(api));

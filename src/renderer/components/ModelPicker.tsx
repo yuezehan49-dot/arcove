@@ -1,19 +1,10 @@
-import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  RotateCcw,
-  Zap,
-} from 'lucide-react';
-import {
-  default as React,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from 'react';
+import { Check, ChevronDown, RotateCcw, Zap } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 
 import type { ModelOption } from '../../shared/contracts';
+import { modelOptionFor } from '../../shared/modelCatalog';
+import { ModelCatalogPanel, useProviderModels } from './ModelCatalogPanel';
 
 interface ModelPickerProps {
   models: readonly ModelOption[];
@@ -21,20 +12,22 @@ interface ModelPickerProps {
   effort: string;
   defaultModel?: string | null;
   defaultEffort?: string | null;
+  hasOverride?: boolean;
+  compact?: boolean;
+  saving?: boolean;
+  previewCatalog?: boolean;
+  providerId?: string;
+  directApi?: boolean;
+  maxLength?: number;
   disabled?: boolean;
+  onConfigure: () => void;
   onChange: (model: string) => void;
   onEffortChange: (effort: string) => void;
+  onReset: () => void;
 }
 
-type PickerSection = 'model' | 'effort';
-
 const EFFORT_LABELS: Readonly<Record<string, string>> = {
-  minimal: '极低',
-  low: '低',
-  medium: '中',
-  high: '高',
-  xhigh: '极高',
-  max: '最高',
+  minimal: '极低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高', ultra: 'Ultra',
 };
 
 export function effortDisplayLabel(effort: string): string {
@@ -42,253 +35,139 @@ export function effortDisplayLabel(effort: string): string {
 }
 
 export function ModelPicker({
-  models,
-  value,
-  effort,
-  defaultModel = null,
-  defaultEffort = null,
-  disabled = false,
-  onChange,
-  onEffortChange,
+  models, value, effort, defaultModel, defaultEffort, previewCatalog, providerId,
+  maxLength, disabled, compact, saving, hasOverride, directApi, onConfigure, onChange, onEffortChange, onReset,
 }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
-  const [section, setSection] = useState<PickerSection | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  const activeModel =
-    models.find((item) => item.model === value) ?? models[0] ?? null;
-  const fallbackModel =
-    models.find((item) => item.model === defaultModel)
-    ?? models.find((item) => item.isDefault)
-    ?? models[0]
-    ?? null;
-  const efforts = activeModel?.efforts ?? [];
-  const activeEffort = efforts.includes(effort)
-    ? effort
-    : activeModel?.defaultEffort ?? effort;
-  const isDefaultSelection = Boolean(
-    fallbackModel
-      && activeModel?.model === fallbackModel.model
-      && (!defaultEffort || activeEffort === defaultEffort),
-  );
+  const [section, setSection] = useState<'model' | 'effort'>('model');
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const state = useProviderModels(providerId);
+  const active = modelOptionFor(value, models, Boolean(providerId), directApi);
+  const fallback = modelOptionFor(defaultModel ?? '', models, Boolean(providerId), directApi);
+  const efforts = active?.efforts ?? [];
+  const currentEffort = efforts.includes(effort) ? effort : active?.defaultEffort;
+  const resetEffort = defaultEffort && fallback?.efforts.includes(defaultEffort) ? defaultEffort : fallback?.defaultEffort;
+  const atDefault = !hasOverride && active?.model === fallback?.model && currentEffort === resetEffort;
 
   useEffect(() => {
-    if (disabled || models.length === 0) {
-      setOpen(false);
-      setSection(null);
-    }
-  }, [disabled, models.length]);
+    if (disabled) setOpen(false);
+  }, [disabled]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const closeFromOutside = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+  // Anchor outside the scrollable prompt so a long catalog stays inside the viewport.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const rect = trigger.current?.getBoundingClientRect();
+      const panel = menu.current;
+      if (!rect || !panel) return;
+      const left = Math.min(rect.left, window.innerWidth - panel.offsetWidth - 12);
+      const top = rect.top > window.innerHeight / 2
+        ? rect.top - panel.offsetHeight - 10
+        : Math.min(rect.bottom + 10, window.innerHeight - panel.offsetHeight - 12);
+      panel.style.left = `${Math.max(12, left)}px`;
+      panel.style.top = `${Math.max(12, top)}px`;
     };
-    document.addEventListener('pointerdown', closeFromOutside);
-    return () => document.removeEventListener('pointerdown', closeFromOutside);
+    const outside = (event: Event) => {
+      const target = event.target as Node;
+      if (!menu.current?.contains(target) && !trigger.current?.contains(target)) setOpen(false);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(menu.current!);
+    window.addEventListener('resize', place);
+    document.addEventListener('scroll', place, true);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', place);
+      document.removeEventListener('scroll', place, true);
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
   }, [open]);
 
-  function closeMenu(restoreFocus = true) {
+  function close() {
     setOpen(false);
-    setSection(null);
-    if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
+    trigger.current?.focus({ preventScroll: true });
   }
 
-  function toggleMenu() {
-    if (disabled || models.length === 0) return;
-    setOpen((current) => {
-      if (current) setSection(null);
-      return !current;
-    });
-  }
-
-  function toggleSection(next: PickerSection) {
-    setSection((current) => {
-      const opening = current !== next;
-      if (opening) {
-        requestAnimationFrame(() => {
-          menuRef.current
-            ?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')
-            ?.focus();
-        });
-      }
-      return opening ? next : null;
-    });
-  }
-
-  function chooseModel(model: string) {
-    onChange(model);
-    setSection(null);
-  }
-
-  function chooseEffort(next: string) {
-    onEffortChange(next);
-    setSection(null);
-  }
-
-  function resetToDefaults() {
-    if (fallbackModel) onChange(fallbackModel.model);
-    if (defaultEffort) onEffortChange(defaultEffort);
-    closeMenu(false);
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape' && open) {
+  function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
       event.preventDefault();
-      closeMenu();
+      close();
       return;
     }
-    if (event.key === 'Tab') setOpen(false);
-    if (
-      open
-      && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)
-    ) {
-      const items = Array.from(
-        menuRef.current?.querySelectorAll<HTMLButtonElement>(
-          'button[role="menuitem"]:not(:disabled), button[role="option"]:not(:disabled)',
-        ) ?? [],
-      );
-      if (items.length === 0) return;
-      event.preventDefault();
-      const activeIndex = items.indexOf(document.activeElement as HTMLButtonElement);
-      const nextIndex = event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? items.length - 1
-          : event.key === 'ArrowDown'
-            ? (activeIndex + 1 + items.length) % items.length
-            : (activeIndex - 1 + items.length) % items.length;
-      items[nextIndex]?.focus();
-    }
+    if (event.target instanceof HTMLInputElement || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const buttons = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? []);
+    if (!buttons.length) return;
+    event.preventDefault();
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+      : (index + (event.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length;
+    buttons[next]?.focus();
   }
 
-  function handleTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    event.preventDefault();
-    if (!open) setOpen(true);
-    requestAnimationFrame(() => {
-      const items = menuRef.current?.querySelectorAll<HTMLButtonElement>(
-        'button[role="menuitem"]:not(:disabled)',
-      );
-      if (!items?.length) return;
-      items[event.key === 'ArrowUp' ? items.length - 1 : 0]?.focus();
-    });
-  }
+  const toggle = () => {
+    setSection('model');
+    setOpen(!open);
+  };
 
   return (
-    <div className="home-model-picker" ref={rootRef} onKeyDown={handleKeyDown}>
-      <button
-        ref={triggerRef}
-        className="home-model-trigger"
-        type="button"
-        disabled={disabled || models.length === 0}
-        aria-label="切换模型与推理强度"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title={activeModel?.description ?? '登录后读取模型'}
-        onClick={toggleMenu}
-        onKeyDown={handleTriggerKeyDown}
-      >
-        <Zap size={14} />
-        <strong>{activeModel?.displayName ?? '登录后读取模型'}</strong>
-        {activeModel && activeEffort ? <em>{effortDisplayLabel(activeEffort)}</em> : null}
+    <div className="home-model-picker">
+      <button ref={trigger} className="home-model-trigger" type="button" disabled={disabled || saving}
+        style={compact ? { maxWidth: '100%', minHeight: 32, padding: '0 8px', gap: 4, borderRadius: 'var(--radius-control)' } : undefined}
+        aria-label="切换模型与推理强度" aria-haspopup="dialog" aria-expanded={open}
+        title={previewCatalog ? '查看模型目录' : active?.model ?? '查看模型'} onClick={toggle}
+        onKeyDown={(event) => {
+          if (['ArrowUp', 'ArrowDown'].includes(event.key)) { event.preventDefault(); toggle(); }
+        }}>
+        {compact ? null : <Zap size={14} />}
+        <strong>{previewCatalog ? '查看模型' : active?.displayName ?? '查看模型'}</strong>
+        {!previewCatalog && currentEffort ? <em>{effortDisplayLabel(currentEffort)}</em> : null}
         <ChevronDown className={open ? 'is-open' : ''} size={13} />
       </button>
 
-      {open && models.length > 0 ? (
-        <div ref={menuRef} className="home-model-menu" role="menu" aria-label="模型与推理设置">
-          <div className="home-model-section">
-            <button
-              className={`home-model-row ${section === 'model' ? 'is-open' : ''}`}
-              type="button"
-              role="menuitem"
-              aria-expanded={section === 'model'}
-              onClick={() => toggleSection('model')}
-            >
-              <span>模型</span>
-              <small>{activeModel?.displayName}</small>
-              <ChevronRight size={14} />
+      {open ? createPortal(
+        <div ref={menu} className="home-model-menu" role="dialog" aria-label="模型与推理设置" onKeyDown={handleKeys}
+          style={{ position: 'fixed', bottom: 'auto', width: 'min(476px, 100vw - 24px)', maxHeight: 'calc(100vh - 24px)',
+            padding: 14, gap: 10, zIndex: 100, background: 'var(--panel)', overscrollBehavior: 'contain' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6 }}>
+            <button className={`home-model-row ${section === 'model' ? 'is-open' : ''}`} type="button"
+              aria-pressed={section === 'model'} onClick={() => setSection('model')}>
+              <span>模型</span><small title={value}>{previewCatalog ? '目录' : value}</small>
             </button>
-            {section === 'model' ? (
-              <div className="home-model-options" role="listbox" aria-label="选择 Codex 模型">
-                {models.map((item) => {
-                  const selected = item.model === activeModel?.model;
-                  return (
-                    <button
-                      key={item.id}
-                      className={selected ? 'is-selected' : ''}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      title={item.description || 'Codex Agent 模型'}
-                      onClick={() => chooseModel(item.model)}
-                    >
-                      <span>
-                        <strong>{item.displayName}</strong>
-                        {item.isDefault ? <em>默认</em> : null}
-                      </span>
-                      <i aria-hidden="true">{selected ? <Check size={15} strokeWidth={2.6} /> : null}</i>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="home-model-section">
-            <button
-              className={`home-model-row ${section === 'effort' ? 'is-open' : ''}`}
-              type="button"
-              role="menuitem"
-              aria-expanded={section === 'effort'}
-              disabled={!activeModel}
-              onClick={() => toggleSection('effort')}
-            >
-              <span>推理强度</span>
-              <small>{activeEffort ? effortDisplayLabel(activeEffort) : '—'}</small>
-              <ChevronRight size={14} />
+            <button className={`home-model-row ${section === 'effort' ? 'is-open' : ''}`} type="button"
+              aria-pressed={section === 'effort'} disabled={!efforts.length || saving} onClick={() => setSection('effort')}>
+              <span>推理强度</span><small>{currentEffort ? effortDisplayLabel(currentEffort) : '—'}</small>
             </button>
-            {section === 'effort' ? (
-              <div className="home-model-options" role="listbox" aria-label="选择推理强度">
-                {efforts.map((item) => {
-                  const selected = item === activeEffort;
-                  return (
-                    <button
-                      key={item}
-                      className={selected ? 'is-selected' : ''}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      onClick={() => chooseEffort(item)}
-                    >
-                      <span>
-                        <strong>{effortDisplayLabel(item)}</strong>
-                        <small>{item.toUpperCase()}</small>
-                      </span>
-                      <i aria-hidden="true">{selected ? <Check size={15} strokeWidth={2.6} /> : null}</i>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
+            <button className="icon-button" type="button" disabled={atDefault || saving} aria-label="重置为默认设置" style={{ borderRadius: 'var(--radius-control)' }}
+              title="恢复默认模型与推理强度" onClick={() => {
+                onReset();
+                close();
+              }}><RotateCcw size={15} /></button>
           </div>
-
-          <div className="home-model-divider" role="separator" />
-
-          <button
-            className="home-model-row home-model-reset"
-            type="button"
-            role="menuitem"
-            disabled={isDefaultSelection}
-            title={isDefaultSelection ? '已是默认模型与推理强度' : '恢复默认模型与推理强度'}
-            onClick={resetToDefaults}
-          >
-            <span>重置为默认设置</span>
-            <RotateCcw size={13} />
-          </button>
-        </div>
+          {section === 'model' ? (
+            <ModelCatalogPanel home state={state} value={value} maxLength={maxLength} disabled={saving}
+              accountIds={providerId ? undefined : models.map((item) => item.model)}
+              onConfigure={() => { close(); onConfigure(); }}
+              onChange={(id) => {
+                onChange(id);
+                if (!state.list || state.list.models.includes(id)) close();
+              }} />
+          ) : (
+            <div className="home-model-options" role="listbox" aria-label="选择推理强度">
+              {efforts.map((item) => (
+                <button key={item} className={item === currentEffort ? 'is-selected' : ''} type="button"
+                  role="option" aria-selected={item === currentEffort} onClick={() => { onEffortChange(item); close(); }}>
+                  <span><strong>{effortDisplayLabel(item)}</strong><small>{item.toUpperCase()}</small></span>
+                  {item === currentEffort ? <Check size={15} /> : null}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>, document.body,
       ) : null}
     </div>
   );

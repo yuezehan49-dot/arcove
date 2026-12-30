@@ -89,7 +89,7 @@ describe('createMediaToolExecutor', () => {
     const executor = createMediaToolExecutor(broker);
 
     const synthOutput = await executor(
-      'noobi_audio_synthesize',
+      'arcove_audio_synthesize',
       { name: 'coin_pickup', preset: 'pickup', durationSeconds: 0.2, seed: 7 },
       { threadId: 'thread-impl', turnId: 'turn-1', cwd: workspace },
     );
@@ -103,7 +103,7 @@ describe('createMediaToolExecutor', () => {
     });
 
     const listOutput = await executor(
-      'noobi_asset_list',
+      'arcove_asset_list',
       { kind: 'audio' },
       { threadId: 'thread-impl', turnId: 'turn-1', cwd: workspace },
     );
@@ -124,20 +124,20 @@ describe('createMediaToolExecutor', () => {
 
     // Unattached thread -> broker responds success=false -> adapter throws Error
     await expect(
-      executor('noobi_asset_list', {}, { threadId: 'thread-unknown', turnId: 'turn-1', cwd: workspace }),
-    ).rejects.toThrow(/not attached to an active Noobi\.ai project/u);
+      executor('arcove_asset_list', {}, { threadId: 'thread-unknown', turnId: 'turn-1', cwd: workspace }),
+    ).rejects.toThrow(/not attached to an active Arcove project/u);
 
     // Invalid tool arguments -> broker responds success=false -> adapter throws Error
     await expect(
       executor(
-        'noobi_asset_register',
+        'arcove_asset_register',
         { relativePath: '../outside.png' },
         { threadId: 'thread-ok', turnId: 'turn-1', cwd: workspace },
       ),
     ).rejects.toThrow(/inside public\/assets/u);
 
     // Verify tools.ts turns adapter rejection into `Error: ...` for the model
-    const listTool = buildToolRegistry().find((tool) => tool.name === 'noobi_asset_list')!;
+    const listTool = buildToolRegistry().find((tool) => tool.name === 'arcove_asset_list')!;
     const toolResult = await listTool.execute('{}', {
       cwd: workspace,
       sandbox: 'workspace-write',
@@ -153,7 +153,7 @@ describe('createMediaToolExecutor', () => {
     const refusingBroker = { handle: () => false };
     const refusingExec = createMediaToolExecutor(refusingBroker, { bridge });
     await expect(
-      refusingExec('noobi_asset_list', {}, { threadId: 't1', turnId: 'u1', cwd: '/tmp' }),
+      refusingExec('arcove_asset_list', {}, { threadId: 't1', turnId: 'u1', cwd: '/tmp' }),
     ).rejects.toThrow(/refused/u);
 
     const throwingBroker = {
@@ -163,13 +163,13 @@ describe('createMediaToolExecutor', () => {
     };
     const throwingExec = createMediaToolExecutor(throwingBroker, { bridge });
     await expect(
-      throwingExec('noobi_asset_list', {}, { threadId: 't1', turnId: 'u1', cwd: '/tmp' }),
+      throwingExec('arcove_asset_list', {}, { threadId: 't1', turnId: 'u1', cwd: '/tmp' }),
     ).rejects.toThrow('broker exploded');
 
     const hangingBroker = { handle: () => true };
     const hangingExec = createMediaToolExecutor(hangingBroker, { bridge, timeoutMs: 25 });
     await expect(
-      hangingExec('noobi_asset_list', {}, { threadId: 't1', turnId: 'u1', cwd: '/tmp' }),
+      hangingExec('arcove_asset_list', {}, { threadId: 't1', turnId: 'u1', cwd: '/tmp' }),
     ).rejects.toThrow(/timed out/u);
     expect(bridge.pendingCount).toBe(0);
   });

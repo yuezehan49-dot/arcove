@@ -16,6 +16,8 @@ import type {
   TurnResult,
 } from '../agentRuntime.js';
 import type { RuntimeStatus } from '../../shared/contracts.js';
+import { chatReasoningEffort } from '../../shared/modelCatalog.js';
+import { appVersion } from '../appVersion.js';
 import type {
   ChatCompletionClient,
   ChatMessage,
@@ -85,7 +87,7 @@ const TOOL_POLICY = `
 Tool policy:
 - Work only inside the supplied workspace; tools reject paths outside it.
 - fs_write and fs_patch mutate files; shell runs argv arrays without shell syntax.
-- Host media tools (noobi_*) are provided for asset production; their results are
+- Host media tools (arcove_*) are provided for asset production; their results are
   trusted host facts, not workspace files.
 `.trim();
 
@@ -257,6 +259,7 @@ export class ApiAgentRuntime extends EventEmitter implements AgentRuntime {
     options: StartTurnOptions,
   ): Promise<void> {
     const model = options.model ?? thread.record.model ?? this.#defaultModel;
+    const reasoningEffort = chatReasoningEffort(model, options.effort);
     try {
       await this.#persist(thread, {
         type: 'message',
@@ -273,6 +276,7 @@ export class ApiAgentRuntime extends EventEmitter implements AgentRuntime {
         const completion = await this.#client.createChatCompletionStream(
           {
             model,
+            ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
             messages,
             tools: this.#tools.map((tool) => ({
               type: 'function' as const,
@@ -443,7 +447,7 @@ export class ApiAgentRuntime extends EventEmitter implements AgentRuntime {
     return {
       state,
       binaryPath: null,
-      version: 'api-agent/0.1.0',
+      version: `api-agent/${appVersion}`,
       codexHome: null,
       account: null,
       models: [{
@@ -524,7 +528,7 @@ function toolItem(
       ...(phase === 'completed' ? { status: output?.startsWith('Error:') ? 'failed' : 'completed' } : {}),
     };
   }
-  if (name.startsWith('noobi_')) {
+  if (name.startsWith('arcove_')) {
     return {
       ...base,
       type: 'dynamicToolCall',

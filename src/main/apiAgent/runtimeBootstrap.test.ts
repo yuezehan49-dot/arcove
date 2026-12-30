@@ -96,7 +96,7 @@ describe('runtimeBootstrap', () => {
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         if (callCount === 1) {
           res.write(
-            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"noobi_asset_list","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}\n\n',
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"arcove_asset_list","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}\n\n',
           );
         } else {
           res.write(
@@ -135,7 +135,7 @@ describe('runtimeBootstrap', () => {
       expect(seenModels).toEqual(['deepseek-reasoner', 'deepseek-reasoner']);
       expect(mediaExecutor).toHaveBeenCalledTimes(1);
       expect(mediaExecutor).toHaveBeenCalledWith(
-        'noobi_asset_list',
+        'arcove_asset_list',
         {},
         expect.objectContaining({ threadId, cwd: workspace }),
       );

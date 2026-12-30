@@ -6,11 +6,21 @@ import type {
   ModelOption,
   ProjectRecord,
 } from '../../shared/contracts';
+import { isReasoningEffort } from '../../shared/contracts';
+import { modelOptionFor } from '../../shared/modelCatalog';
 import { AssetRequirement } from './AssetRequirement';
+import { ModelPicker } from './ModelPicker';
 
 interface ComposerProps {
   project: ProjectRecord;
   models: readonly ModelOption[];
+  modelSettings?: {
+    providerId?: string;
+    providerUpdatedAt?: string;
+    defaultModel: string | null;
+    onConfigure: () => void;
+    onSave: (model: string | null, effort: string | null) => Promise<void>;
+  };
   settings: AppSettings;
   imageGenerationAvailable: boolean;
   disabled?: boolean;
@@ -44,6 +54,7 @@ export function composerActionMode(
 export function Composer({
   project,
   models,
+  modelSettings,
   settings,
   imageGenerationAvailable,
   disabled = false,
@@ -51,17 +62,21 @@ export function Composer({
   onStop,
 }: ComposerProps) {
   const [prompt, setPrompt] = useState('');
-  const [model, setModel] = useState(
-    project.model ?? settings.defaultModel ?? models.find((item) => item.isDefault)?.model ?? '',
-  );
+  const [savingModel, setSavingModel] = useState(false);
+  const providerId = modelSettings?.providerId;
+  const defaultModel = modelSettings?.defaultModel ?? settings.defaultModel;
+  const model = project.model ?? defaultModel ?? '';
+  const directApi = project.agentRuntime === 'api';
   const activeModel = useMemo(
-    () => models.find((item) => item.model === model) ?? models[0] ?? null,
-    [model, models],
+    () => modelOptionFor(model, models, Boolean(providerId), directApi),
+    [model, models, providerId, directApi],
   );
-  const [effort, setEffort] = useState(settings.defaultEffort);
+  const requestedEffort = project.modelEffort ?? settings.defaultEffort;
+  const effort = activeModel?.efforts.includes(requestedEffort) ? requestedEffort : activeModel?.defaultEffort;
   const [queuedRun, setQueuedRun] = useState<QueuedRun | null>(null);
   const queuedRunRef = useRef(false);
   const running = project.status === 'running';
+  const sendDisabled = disabled || savingModel || !activeModel;
   const resumable = Boolean(project.threadId) || project.status === 'stopped';
   const actionMode = composerActionMode(running, prompt, resumable);
 
@@ -71,28 +86,18 @@ export function Composer({
     queuedRunRef.current = false;
   }, [project.id]);
 
-  useEffect(() => {
-    setModel(
-      project.model ??
-        settings.defaultModel ??
-        models.find((item) => item.isDefault)?.model ??
-        models[0]?.model ??
-        '',
-    );
-    setEffort(settings.defaultEffort);
-  }, [
-    project.model,
-    settings.defaultEffort,
-    settings.defaultModel,
-    models,
-  ]);
-
-  useEffect(() => {
-    if (!activeModel) return;
-    if (!activeModel.efforts.includes(effort)) {
-      setEffort(activeModel.defaultEffort);
+  async function saveSelection(id: string | null, level: string | null) {
+    if (!modelSettings || running || savingModel) return;
+    const next = modelOptionFor(id ?? defaultModel ?? '', models, Boolean(providerId), directApi);
+    const nextEffort = isReasoningEffort(level) && next?.efforts.includes(level) ? level : null;
+    if (id === project.model && nextEffort === (project.modelEffort ?? null)) return;
+    setSavingModel(true);
+    try {
+      await modelSettings.onSave(id, nextEffort);
+    } finally {
+      setSavingModel(false);
     }
-  }, [activeModel, effort]);
+  }
 
   useEffect(() => {
     if (running || disabled || !queuedRun || queuedRunRef.current) return;
@@ -116,7 +121,7 @@ export function Composer({
   }, [disabled, onRun, project.id, queuedRun, running]);
 
   async function submit() {
-    if (disabled || models.length === 0) return;
+    if (sendDisabled) return;
     if (running) {
       const nextPrompt = prompt.trim();
       if (!nextPrompt) return;
@@ -183,37 +188,25 @@ export function Composer({
         <div className="composer-toolbar">
           <AssetRequirement variant="chip" imageGenerationAvailable={imageGenerationAvailable} />
           <div className="composer-controls">
-            <label title={activeModel?.description ?? '模型'}>
-              <span className="sr-only">模型</span>
-              <select
-                aria-label="模型"
-                value={activeModel?.model ?? ''}
-                disabled={running || disabled || models.length === 0}
-                onChange={(event) => setModel(event.target.value)}
-              >
-                {models.length === 0 ? <option value="">暂无可用模型</option> : null}
-                {models.map((item) => (
-                  <option value={item.model} key={item.id}>
-                    {item.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">推理强度</span>
-              <select
-                aria-label="推理强度"
-                value={effort}
-                disabled={running || disabled || !activeModel}
-                onChange={(event) => setEffort(event.target.value)}
-              >
-                {(activeModel?.efforts ?? [settings.defaultEffort]).map((item) => (
-                  <option value={item} key={item}>
-                    {item.toUpperCase()}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ModelPicker
+              key={`${project.agentRuntime}:${providerId}:${modelSettings?.providerUpdatedAt}`}
+              compact
+              models={models}
+              providerId={providerId}
+              value={activeModel?.model ?? ''}
+              effort={effort ?? ''}
+              defaultModel={defaultModel}
+              defaultEffort={settings.defaultEffort}
+              hasOverride={Boolean(project.model || project.modelEffort)}
+              directApi={directApi}
+              maxLength={directApi ? 200 : 500}
+              disabled={running || !modelSettings || (directApi && !providerId)}
+              saving={savingModel}
+              onChange={(id) => void saveSelection(id, project.modelEffort ?? null)}
+              onEffortChange={(level) => void saveSelection(project.model, level)}
+              onReset={() => void saveSelection(null, null)}
+              onConfigure={() => modelSettings?.onConfigure()}
+            />
             {actionMode === 'stop' ? (
               <button
                 className="composer-action is-stop"
@@ -236,7 +229,7 @@ export function Composer({
                 type="button"
                 aria-label="继续制作"
                 title="继续制作"
-                disabled={disabled || models.length === 0}
+                disabled={sendDisabled}
                 onClick={() => void submit()}
               >
                 <Play size={13} fill="currentColor" />
@@ -247,7 +240,7 @@ export function Composer({
                 type="button"
                 aria-label="发送制作要求"
                 title="发送制作要求（⌘/Ctrl + Enter）"
-                disabled={disabled || models.length === 0}
+                disabled={sendDisabled}
                 onClick={() => void submit()}
               >
                 <ArrowUp size={17} strokeWidth={2.4} />

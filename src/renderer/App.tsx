@@ -1,4 +1,5 @@
 import {
+  ChevronDown,
   FolderOpen,
   Menu,
   Moon,
@@ -27,6 +28,8 @@ import type {
   ProjectRecord,
   RuntimeStatus,
 } from '../shared/contracts';
+import { isReasoningEffort, projectEffortFor, projectModelFor } from '../shared/contracts';
+import { apiEfforts } from '../shared/modelCatalog';
 import { ApprovalModal } from './components/ApprovalModal';
 import { Composer } from './components/Composer';
 import { DeleteProjectModal } from './components/DeleteProjectModal';
@@ -108,6 +111,9 @@ export function App() {
     : null;
   const useApi = (selected?.agentRuntime ?? settings?.defaultAgentRuntime) === 'api';
   const provider = runtime?.apiProvider;
+  const projectModel = selected ? projectModelFor(selected, runtime?.apiProviderId) : null;
+  const projectEffort = selected ? projectEffortFor(selected, runtime?.apiProviderId) : null;
+  const effectiveModel = projectModel ?? provider?.model;
   const providerIssue = apiProviderIssue(provider);
   const imageGenerationAvailable = Boolean(
     (!useApi && runtime?.capabilities.imageGeneration) || runtime?.capabilities.externalImageGeneration,
@@ -117,23 +123,23 @@ export function App() {
   // HomeDashboard uses the account as a readiness flag. Keep this view local
   // so the Codex account and its login controls always show the actual state.
   const launchRuntime = useMemo<RuntimeStatus | null>(() => {
-    if (!runtime || !useApi) return runtime;
+    if (!runtime) return null;
+    if (!useApi) return runtime;
     return {
       ...runtime,
       state: providerIssue ? 'error' : 'ready',
       error: providerIssue,
       account: providerIssue ? null : { type: 'api', email: null, planType: null },
-      models: provider && !providerIssue ? [{
-        id: provider.model,
-        model: provider.model,
-        displayName: `API · ${provider.model}`,
+      models: provider && effectiveModel && !providerIssue ? [{
+        id: effectiveModel,
+        model: effectiveModel,
+        displayName: `API · ${effectiveModel}`,
         description: provider.name,
         isDefault: true,
-        defaultEffort: '默认',
-        efforts: ['默认'],
+        ...apiEfforts(effectiveModel),
       }] : [],
     };
-  }, [runtime, useApi, provider, providerIssue]);
+  }, [runtime, useApi, provider, providerIssue, effectiveModel]);
 
   const loadBootstrap = useCallback(async () => {
     setLoadingError('');
@@ -227,7 +233,9 @@ export function App() {
     return () => preference.removeEventListener('change', syncPreference);
   }, []);
 
-  function openSettings(initialSection: SettingsSection = useApi ? 'agent' : 'account') {
+  function openSettings(initialSection: SettingsSection = provider
+    ? selected ? 'agent' : 'llm'
+    : runtime?.account ? 'account' : 'llm') {
     setSettingsInitialSection(initialSection);
     setShowSettings(true);
   }
@@ -275,6 +283,17 @@ export function App() {
     await runProjectFor(selected, prompt, model, effort);
   }
 
+  async function saveProjectModel(model: string | null, effort: string | null) {
+    if (!selected || !runtime) return;
+    setError('');
+    try {
+      const project = await window.noobi.saveProjectModel(selected.id, runtime.apiProviderId ?? null, model, effort);
+      setProjects((current) => upsertProject(current, project));
+    } catch (reason) {
+      setError(toMessage(reason));
+    }
+  }
+
   function ensureRunReady(api = useApi): boolean {
     setError('');
     if (api) {
@@ -287,6 +306,11 @@ export function App() {
     }
     if (!runtime) {
       setError('Arcove 正在读取 Codex 运行时，请稍后再试。');
+      return false;
+    }
+    if (provider && (runtime.state !== 'ready' || !runtime.account)) {
+      setError('Codex 模型代理未就绪，请检查供应商配置或切换到自研 API 内核。');
+      openSettings('agent');
       return false;
     }
     if (runtime.state !== 'ready') {
@@ -347,6 +371,8 @@ export function App() {
         idea: input.idea,
         projectDirectory,
         model: input.model,
+        modelProviderId: runtime?.apiProviderId ?? null,
+        modelEffort: isReasoningEffort(input.effort) ? input.effort : null,
       }, input.attachments);
       if (project.status === 'failed') {
         throw new Error(project.lastError ?? '项目创建失败');
@@ -412,8 +438,8 @@ export function App() {
       setRefreshSignal((value) => value + 1);
       await runProject(
         `重新生成并完整接入素材工单 ${plan.id}（${plan.kind} / ${plan.name}）。必须使用该 planId 调用对应的弧岛素材工具；生成成功后更新生产代码中的真实引用，运行构建和玩法验证，直到宿主验收通过。不要停留在占位或仅生成未接入状态。`,
-        selected.model ?? settings.defaultModel,
-        settings.defaultEffort,
+        provider ? effectiveModel ?? null : projectModel ?? settings.defaultModel,
+        projectEffort ?? settings.defaultEffort,
       );
     } catch (reason) {
       setError(toMessage(reason));
@@ -508,7 +534,8 @@ export function App() {
     );
   }
 
-  const launchLabel = useApi ? `API · ${provider?.name ?? '未配置供应商'}` : runtimeLabel(runtime);
+  const launchLabel = provider ? `${useApi ? 'API' : 'Codex'} · ${effectiveModel}`
+    : useApi ? 'API · 未配置供应商' : runtimeLabel(runtime);
   const transitionDirection: PixelTransitionDirection = viewTransition.phase === 'covering'
     ? viewTransition.visible.kind === 'home' ? 'forward' : 'backward'
     : viewTransition.visible.kind === 'project' ? 'forward' : 'backward';
@@ -560,11 +587,12 @@ export function App() {
           <button
             className="runtime-status"
             type="button"
-            title={launchRuntime.error ?? launchLabel}
-            onClick={() => openSettings()}
+            title="更改项目模型与内核"
+            onClick={() => openSettings('agent')}
           >
             <span className={`runtime-dot state-${launchRuntime.state}`} />
             <span>{launchLabel}</span>
+            <ChevronDown size={13} aria-hidden="true" />
           </button>
 
           <div className="topbar-project">
@@ -637,8 +665,15 @@ export function App() {
               <EventStream project={selected} events={selectedEvents} />
               <Composer
                 key={selected.id}
-                project={selected}
+                project={{ ...selected, model: projectModel, modelEffort: projectEffort }}
                 models={launchRuntime.models}
+                modelSettings={{
+                  providerId: runtime.apiProviderId,
+                  providerUpdatedAt: runtime.apiProviderUpdatedAt,
+                  defaultModel: provider?.model ?? settings.defaultModel,
+                  onConfigure: () => openSettings('llm'),
+                  onSave: saveProjectModel,
+                }}
                 settings={settings}
                 imageGenerationAvailable={imageGenerationAvailable}
                 disabled={
@@ -669,6 +704,7 @@ export function App() {
         ) : (
           <HomeDashboard
             runtime={launchRuntime}
+            showSetup={!runtime.account && !provider}
             settings={settings}
             projects={projects}
             models={launchRuntime.models}

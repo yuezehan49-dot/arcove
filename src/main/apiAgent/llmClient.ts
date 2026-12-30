@@ -28,6 +28,7 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | { [key:
 
 export interface ChatCompletionRequest {
   model?: string;
+  reasoning_effort?: string;
   messages: ChatMessage[];
   tools?: ChatCompletionTool[];
   temperature?: number;
@@ -180,6 +181,7 @@ export class ChatLlmClient implements ChatCompletionClient {
         },
         body: JSON.stringify({
           model: request.model ?? this.#defaultModel,
+          ...(request.reasoning_effort ? { reasoning_effort: request.reasoning_effort } : {}),
           messages: request.messages,
           ...(request.tools?.length ? { tools: request.tools } : {}),
           ...(request.temperature === undefined ? {} : { temperature: request.temperature }),

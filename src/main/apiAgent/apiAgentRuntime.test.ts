@@ -110,6 +110,19 @@ describe('ApiAgentRuntime', () => {
     });
   }
 
+  it('keeps GPT effort through tool calls and omits it when the next turn changes model family', async () => {
+    const runtime = createRuntime();
+    client.script(
+      { toolCalls: [{ name: 'fs_list', arguments: { path: '.' } }] },
+      { content: 'Done' }, { content: 'OK' },
+    );
+    const threadId = await runtime.startThread({ cwd: workspace });
+    await runtime.runTurn({ threadId, model: 'gpt-6.3-astra', effort: 'high', prompt: 'List files' });
+    await runtime.runTurn({ threadId, model: 'mimo-v2.6-pro', effort: 'medium', prompt: 'Hello' });
+    expect(client.requests.map(req => req.reasoning_effort)).toEqual(['high', 'high', undefined]);
+    expect(client.requests[2]).not.toHaveProperty('reasoning_effort');
+  });
+
   it('runs a simple text turn with the harness notification sequence', async () => {
     const runtime = createRuntime();
     const notifications = collectNotifications(runtime);

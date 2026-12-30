@@ -36,9 +36,10 @@ import {
   isAgentRuntimeKind,
 } from '../../shared/contracts';
 import { runtimeLabel, toMessage } from '../ui';
+import { modelOptionFor } from '../../shared/modelCatalog';
 import { Modal } from './Modal';
 import { EnvironmentSettings } from './EnvironmentSettings';
-import { LlmProviderSettings } from './LlmProviderSettings.js';
+import { LlmProviderSettings, ModelFields, ProjectModelSettings } from './LlmProviderSettings.js';
 import { NoobiCrewPicker } from './NoobiCrewPicker';
 import { NoobiPackPicker } from './NoobiPackPicker';
 import { NoobiScenePicker, NoobiSoloScenePicker } from './NoobiScenePicker';
@@ -69,8 +70,8 @@ interface SettingsModalProps {
 }
 
 const SECTIONS = [
+  { id: 'llm', label: 'LLM Provider', detail: 'API Key 与模型', icon: Network },
   { id: 'account', label: 'Codex 账户', detail: '登录与运行时', icon: KeyRound },
-  { id: 'llm', label: 'LLM Provider', detail: '模型服务与 API Key', icon: Network },
   { id: 'agent', label: 'Agent 内核', detail: 'Codex 或自研 API', icon: SquareTerminal },
   { id: 'environment', label: '环境管理', detail: 'Node、Codex、Godot', icon: Cpu },
   { id: 'media', label: '媒体 API', detail: '图像、音频、3D', icon: Boxes },
@@ -109,7 +110,7 @@ export function SettingsModal({
   useEffect(() => setChoice(savedRuntime), [project?.id, savedRuntime]);
 
   const selectedModel = useMemo(
-    () => runtime.models.find((item) => item.model === draft.defaultModel),
+    () => modelOptionFor(draft.defaultModel ?? '', runtime.models),
     [draft.defaultModel, runtime.models],
   );
   const efforts = selectedModel?.efforts.length
@@ -302,6 +303,14 @@ export function SettingsModal({
                     配置供应商
                   </button>
                 </div>
+                {project && (provider || choice === 'codex') && choice === savedRuntime ? (
+                  <ProjectModelSettings key={`${project.id}:${runtime.apiProviderId}:${savedRuntime}`}
+                    project={project} providerId={runtime.apiProviderId}
+                    accountIds={provider ? undefined : runtime.models.map((item) => item.model)}
+                    fallback={provider?.model ?? value.defaultModel ?? 'Codex'}
+                    disabled={busy || running} onMessage={setMessage} />
+                ) : null}
+                {project && choice !== savedRuntime ? <p>切换内核将清空当前会话和项目模型选择。</p> : null}
                 {choice === 'api' && !runtime.capabilities.externalImageGeneration ? (
                   <button className="secondary-button" type="button" onClick={() => selectSection('media')}>
                     开始制作前，请在媒体 API 中启用图像服务
@@ -347,25 +356,22 @@ export function SettingsModal({
                     </button>
                   </div>
                 </label>
-                <label>
-                  <span>默认模型</span>
-                  <select
-                    value={draft.defaultModel ?? ''}
-                    onChange={(event) => {
-                      const model = runtime.models.find((item) => item.model === event.target.value);
-                      setDraft((current) => ({
+                {provider ? (
+                  <label>
+                    <span>默认模型</span>
+                    <input readOnly value={provider.model} title="在 LLM Provider 中修改默认模型" />
+                  </label>
+                ) : (
+                  <div className="mcp-editor-grid" style={{ padding: 0 }}>
+                    <ModelFields accountIds={runtime.models.map((item) => item.model)}
+                      value={draft.defaultModel ?? ''} disabled={busy}
+                      onChange={(id) => setDraft((current) => ({
                         ...current,
-                        defaultModel: event.target.value || null,
-                        defaultEffort: model?.defaultEffort ?? current.defaultEffort,
-                      }));
-                    }}
-                  >
-                    <option value="">使用 Codex 默认模型</option>
-                    {runtime.models.map((item) => (
-                      <option value={item.model} key={item.id}>{item.displayName}</option>
-                    ))}
-                  </select>
-                </label>
+                        defaultModel: id || null,
+                        defaultEffort: modelOptionFor(id, runtime.models)?.defaultEffort ?? current.defaultEffort,
+                      }))} />
+                  </div>
+                )}
                 <label>
                   <span>默认推理强度</span>
                   <select

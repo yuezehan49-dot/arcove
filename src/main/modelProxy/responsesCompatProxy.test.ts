@@ -98,6 +98,24 @@ async function startProxy(upstream: Upstream, modelOverride: string | null = nul
 }
 
 describe('responses compat proxy', () => {
+  it('maps Responses effort to Chat Completions only for matching GPT models', async () => {
+    const upstream = await startUpstream((response) => writeSse(response, [
+      { choices: [{ index: 0, delta: { content: 'OK' }, finish_reason: 'stop' }] }, '[DONE]',
+    ]));
+    const proxy = await startProxy(upstream);
+    for (const model of ['openai/gpt-6.2-astra-pro', 'mimo-v2.6-pro']) {
+      const response = await fetch(`${proxy.url}/v1/responses`, {
+        method: 'POST',
+        headers: { ...AUTH, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, input: 'Hello', reasoning: { effort: 'low' } }),
+      });
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+    expect(upstream.captures[0].body.reasoning_effort).toBe('low');
+    expect(upstream.captures[1].body).not.toHaveProperty('reasoning_effort');
+  });
+
   it('rejects missing and invalid translator tokens before reading credentials or contacting upstream', async () => {
     const upstream = await startUpstream((response) => response.end());
     const proxy = new ResponsesCompatProxy();

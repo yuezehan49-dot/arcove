@@ -132,7 +132,7 @@ describe('ApiAgentRuntime + GameHarness integration', () => {
       {
         label: 'planner-plan',
         content: [
-          '1. Generate hero sprite via noobi_image_generate.',
+          '1. Generate hero sprite via arcove_image_generate.',
           '2. Write playable entry src/game.js and index.html.',
           '<animation_needs_assessment generation="not-needed" presentation="2d">Programmatic motion</animation_needs_assessment>',
         ].join('\n'),
@@ -142,7 +142,7 @@ describe('ApiAgentRuntime + GameHarness integration', () => {
         label: 'implementer-tools',
         toolCalls: [
           {
-            name: 'noobi_image_generate',
+            name: 'arcove_image_generate',
             arguments: { name: 'hero', prompt: 'pixel platypus hero' },
           },
           {

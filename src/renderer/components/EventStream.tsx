@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import type { AgentEvent, ProjectRecord } from '../../shared/contracts';
+import { formatEventTitleForDisplay } from '../toolDisplayLabels';
 import { EVENT_KIND_LABELS } from '../ui';
 
 interface EventStreamProps {
@@ -92,7 +93,7 @@ export function EventStream({ project, events }: EventStreamProps) {
                     <span className="event-kind">
                       {EVENT_KIND_LABELS[event.kind]}
                     </span>
-                    <strong>{event.title}</strong>
+                    <strong>{formatEventTitleForDisplay(event.title)}</strong>
                   </div>
                   <time dateTime={event.timestamp}>
                     {new Date(event.timestamp).toLocaleTimeString('zh-CN', {

@@ -15,7 +15,8 @@ import { deflateSync } from 'node:zlib';
 import type { MediaGenerationService } from './mediaGenerationService.js';
 import type { ProjectIcon, ProjectRecord } from '../shared/contracts.js';
 
-export const PROJECT_ICON_RELATIVE_PATH = '.noobi/icon.png';
+export const PROJECT_ICON_RELATIVE_PATH = '.arcove/icon.png';
+export const LEGACY_PROJECT_ICON_RELATIVE_PATH = '.noobi/icon.png';
 export const PROJECT_ICON_GRID_SIZE = 96;
 export const MAX_PROJECT_ICON_BYTES = 8 * 1024 * 1024;
 
@@ -187,9 +188,10 @@ export function isValidProjectIconPng(bytes: Buffer): boolean {
 async function verifiedIconDirectory(
   project: Pick<ProjectRecord, 'root'>,
   create: boolean,
+  directoryName: '.arcove' | '.noobi' = '.arcove',
 ): Promise<{ directory: string; absolute: string } | null> {
   const root = await realpath(project.root);
-  const directory = join(root, '.noobi');
+  const directory = join(root, directoryName);
   if (create) {
     try {
       await mkdir(directory, { mode: 0o700 });
@@ -255,8 +257,17 @@ export async function writeProjectIcon(
 export async function readProjectIconBytes(
   project: Pick<ProjectRecord, 'root'>,
 ): Promise<Buffer | null> {
+  const primary = await readVerifiedIconFromDirectory(project, '.arcove');
+  if (primary) return primary;
+  return readVerifiedIconFromDirectory(project, '.noobi');
+}
+
+async function readVerifiedIconFromDirectory(
+  project: Pick<ProjectRecord, 'root'>,
+  directoryName: '.arcove' | '.noobi',
+): Promise<Buffer | null> {
   try {
-    const paths = await verifiedIconDirectory(project, false);
+    const paths = await verifiedIconDirectory(project, false, directoryName);
     if (!paths) return null;
     const info = await lstat(paths.absolute);
     if (

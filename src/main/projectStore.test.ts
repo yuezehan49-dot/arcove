@@ -4,11 +4,36 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ProjectStore } from './projectStore';
+import { projectEffortFor } from '../shared/contracts';
 
 const roots: string[] = [];
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+describe('Project model and reasoning preferences', () => {
+  it('loads legacy projects, reopens scoped effort without pinning a default model and validates changes', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'arcove-effort-'));
+    roots.push(root);
+    const file = join(root, 'projects.json');
+    const store = new ProjectStore(file, root);
+    const project = await store.create({
+      name: 'Orbit', idea: 'Test', parentDirectory: root, modelProviderId: 'provider-a', modelEffort: 'high',
+    });
+    const reopened = await new ProjectStore(file, root).get(project.id);
+    expect(reopened.model).toBeNull();
+    expect(projectEffortFor(reopened, 'provider-a')).toBe('high');
+    expect(projectEffortFor(reopened, 'provider-b')).toBeNull();
+    expect(projectEffortFor(reopened)).toBeNull();
+    await expect(store.update(project.id, { modelEffort: 'unknown' })).rejects.toThrow(/effort/);
+    await store.update(project.id, { model: 'gpt-6.3-astra', modelEffort: 'low' });
+    expect((await new ProjectStore(file, root).get(project.id)).modelEffort).toBe('low');
+    const legacy = JSON.parse(await readFile(file, 'utf8'));
+    delete legacy.projects[0].modelEffort;
+    await writeFile(file, JSON.stringify(legacy));
+    expect((await new ProjectStore(file, root).get(project.id)).modelEffort).toBeNull();
+  });
 });
 
 describe('ProjectStore renaming', () => {

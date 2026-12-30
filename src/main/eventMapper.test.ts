@@ -158,7 +158,7 @@ describe('eventMapper', () => {
           item: {
             id: 'tool-1',
             type: 'dynamicToolCall',
-            tool: 'noobi_audio_synthesize',
+            tool: 'arcove_audio_synthesize',
             arguments: { secret: 'do-not-log' },
             contentItems: [{ type: 'inputAudio', audioUrl: `data:audio/wav;base64,${'A'.repeat(50_000)}` }],
             status: 'completed',
@@ -170,6 +170,7 @@ describe('eventMapper', () => {
       'assets',
     );
 
+    expect(event?.title).toBe('实现 Agent · 素材工具 · 合成程序音效');
     expect(event?.message).toBe('状态：completed\n结果：成功');
     expect(event?.stage).toBe('assets');
     expect(event?.message).not.toContain('do-not-log');

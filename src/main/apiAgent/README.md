@@ -15,7 +15,7 @@ and later replace it without touching `GameHarness`.
 - `tools.ts` — first-class tools: `fs_read`, `fs_write`, `fs_list`,
   `fs_patch` (exact single-match find/replace), `shell` (argv array only,
   `execFile` semantics, metacharacter rejection, 60s default timeout), and the
-  six `noobi_*` media tools forwarded to a host `MediaToolExecutor`.
+  seven `arcove_*` media tools forwarded to a host `MediaToolExecutor`.
   All paths are confined to the thread cwd: absolute paths, `..` escapes and
   symlink escapes fail closed. Tool output is bounded to 32 KiB.
 - `apiAgentRuntime.ts` — thread/turn lifecycle, JSONL history persistence
@@ -33,7 +33,7 @@ and later replace it without touching `GameHarness`.
 | `error` | `{threadId, turnId, message}` on loop failure (then `turn/completed` `failed`) |
 
 Item types per tool: `shell` → `commandExecution`; `fs_write`/`fs_patch` →
-`fileChange`; `noobi_*` → `dynamicToolCall`; `fs_read`/`fs_list` → `mcpToolCall`
+`fileChange`; `arcove_*` → `dynamicToolCall`; `fs_read`/`fs_list` → `mcpToolCall`
 (the closest shape `eventMapper` understands for generic read tools — the one
 documented deviation). Final assistant text arrives as `item/completed` with
 `item.type === 'agentMessage'` and `item.text`.
@@ -45,8 +45,10 @@ documented deviation). Final assistant text arrives as `item/completed` with
 - **Approvals** — `onApprovalRequest` is consulted for `shell` only; wire it to
   `ApprovalBroker` for `fs_write`/`fs_patch` and richer request payloads in M4.
 - **dynamicTools** — thread options record them but the registry is fixed;
-  the host's `MediaToolBroker` supplies `noobi_*` via `mediaExecutor`.
-- **skills / effort** — accepted on `StartTurnOptions` and ignored for now.
+  the host's `MediaToolBroker` supplies `arcove_*` via `mediaExecutor`.
+- **skills** are accepted on `StartTurnOptions` and ignored. For GPT IDs in the
+  built-in catalog the runtime forwards low, medium or high effort as
+  `reasoning_effort`. Other models retain the provider's default.
 - **Rollout fidelity** — one JSONL line per message; no item-level transcripts.
 - **Env policy** — `shell` inherits `process.env`; add an allowlist when wiring
   provider keys into the same Main process.

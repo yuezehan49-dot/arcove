@@ -541,7 +541,7 @@ export function Inspector({
           {!showProductionScene && payload.previewUrl ? (
             <iframe
               key={`${payload.previewUrl}:${previewRevision}`}
-              src={`${payload.previewUrl}?noobi=${previewRevision}`}
+              src={`${payload.previewUrl}?arcove=${previewRevision}`}
               title={`${project.name} 游戏预览`}
               sandbox="allow-scripts allow-same-origin allow-pointer-lock"
             />

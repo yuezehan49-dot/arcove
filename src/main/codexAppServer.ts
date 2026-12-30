@@ -3,6 +3,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { locateCodexBinary, readCodexVersion } from './codexLocator.js';
+import { appVersion } from './appVersion.js';
 import {
   JsonRpcPeer,
   type JsonRpcServerRequest,
@@ -516,7 +517,7 @@ export class CodexAppServer extends EventEmitter implements AgentRuntime {
         clientInfo: {
           name: 'noobi_ai',
           title: 'Noobi.ai Game Agent',
-          version: '0.1.0',
+          version: appVersion,
         },
         capabilities: {
           experimentalApi: true,
